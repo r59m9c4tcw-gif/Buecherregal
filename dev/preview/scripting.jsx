@@ -143,6 +143,10 @@ const SYMBOLS = {
   "exclamationmark.triangle": "⚠",
 }
 export const Image = p => {
+  if (p.imageUrl) {
+    const [loaded, setLoaded] = useState(false)
+    return wrap(<><img className="img" alt="" src={p.imageUrl} onLoad={() => setLoaded(true)} style={{ objectFit: "cover", display: loaded ? undefined : "none" }} />{loaded ? null : p.placeholder}</>, p)
+  }
   if (p.filePath) {
     return wrap(<img className="img" alt="" src={globalThis.previewFile(p.filePath)} style={{ objectFit: p.scaleToFill ? "cover" : "contain" }} />, p)
   }

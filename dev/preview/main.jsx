@@ -53,7 +53,12 @@ Object.assign(globalThis, {
   // window.isbnText simuliert, was die Texterkennung auf dem Foto liest.
   Photos: { takePhoto: async () => ({}), pickPhotos: async () => [{}] },
   Vision: { recognizeText: async () => ({ text: globalThis.isbnText ?? "", candidates: [] }) },
-  fetch: async () => { throw new Error("offline") },
+  // window.answer(url) simuliert Antworten aus dem Netz. Ohne sie ist alles offline.
+  fetch: async url => {
+    const body = globalThis.answer?.(url)
+    if (body === undefined) throw new Error("offline")
+    return { ok: true, status: 200, text: async () => body, json: async () => JSON.parse(body) }
+  },
 })
 
 async function start() {

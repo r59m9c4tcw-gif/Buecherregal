@@ -14,6 +14,7 @@ Eine kleine, warme App für deine gelesenen Bücher. Sie läuft auf dem iPhone i
 
 ## Was es kann
 
+- **Suchen:** Gib Titel oder Autor:in ein und wähl deine Ausgabe. Die übrigen Angaben werden über ihre ISBN geladen.
 - **Scannen:** Fotografiere die ISBN auf der Rückseite, der Text wird direkt auf dem iPhone erkannt. Titel, Autor:in, Verlag, Seitenzahl, Klappentext und Cover werden geladen. Du kannst die ISBN auch eintippen oder alles von Hand eintragen.
 - **Cover:** online laden, fotografieren oder aus deinen Fotos wählen. Bücher ohne Cover bekommen einen Leineneinband.
 - **Lesen festhalten:** Status, Beginn, Ende (genauer Tag oder nur das Jahr), halbe Sterne und Notizen.
@@ -32,7 +33,7 @@ So sind sie geschützt:
 - **Bei Updates:** Vor jeder Umstellung des Datenformats wird eine Kopie abgelegt. Neue Versionen lesen alle älteren Formate.
 - **Bei Verlust des iPhones:** Dafür ist die Sicherung in iCloud da. Sie ist eine ZIP-Datei mit `buecher.json` und dem Ordner `Cover`.
 
-Ins Internet geht nur die ISBN, und zwar an die Deutsche Nationalbibliothek, Open Library und Google Books.
+Ins Internet gehen nur die ISBN und deine Eingaben in der Buchsuche, und zwar an die Deutsche Nationalbibliothek, Open Library und Google Books.
 
 ## Für Änderungen am Code
 

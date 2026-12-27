@@ -7,6 +7,7 @@ import { install, response, root, state } from "../mock/runtime.mjs"
 import * as backup from "../../Buecherregal/lib/backup"
 import { coverPath, coversDirectory, downloadCover, temporaryPath } from "../../Buecherregal/lib/covers"
 import { fileStamp, formatDay, fromDay, isDay, toDay } from "../../Buecherregal/lib/dates"
+import { groupEditions, parseDnbHits, parseOpenLibraryHits, searchBooks } from "../../Buecherregal/lib/search"
 import { SCHEMA_VERSION, readFile, writeFile } from "../../Buecherregal/lib/schema"
 import { earlierStates, keepTodaysState, loadAll } from "../../Buecherregal/lib/storage"
 import { APP_VERSION } from "../../Buecherregal/lib/version"
@@ -197,6 +198,82 @@ test("Suche: nicht erreichbar, nichts gefunden, eine Quelle fällt aus", async (
   const result = await lookupIsbn("9783551551672")
   assert.equal(result.info.title, "Da")
   assert.ok(result.info.coverUrls[0].includes("dnb"))
+})
+
+// ---------------------------------------------------------------- Titelsuche
+
+const HIT = ({ title, author = "Zeh, Juli", isbn, year = "2020", note = "Broschur : EUR 12.00 (DE)" }) => `<record><recordData><record xmlns="http://www.loc.gov/MARC21/slim" type="Bibliographic">
+${isbn ? `<datafield tag="020" ind1=" " ind2=" "><subfield code="a">${isbn}</subfield><subfield code="c">${note}</subfield><subfield code="9">978-x</subfield></datafield>` : ""}
+<datafield tag="100" ind1="1" ind2=" "><subfield code="a">${author}</subfield><subfield code="4">aut</subfield></datafield>
+<datafield tag="245" ind1="1" ind2="0"><subfield code="a">${title}</subfield></datafield>
+<datafield tag="264" ind1=" " ind2="1"><subfield code="b">btb</subfield><subfield code="c">${year}</subfield></datafield></record></recordData></record>`
+const HITS = (hits, total = hits.length) => `<searchRetrieveResponse><numberOfRecords>${total}</numberOfRecords><records>${hits.map(HIT).join("")}</records></searchRetrieveResponse>`
+const OL_HITS = JSON.stringify({ numFound: 2, docs: [
+  { title: "The Overstory", author_name: ["Richard Powers", "Richard Powers"], editions: { docs: [{ title: "Overstory", isbn: ["1784708240"], publisher: ["Penguin"], publish_date: ["May 2019"], cover_i: 7 }] } },
+  { title: "Ohne ISBN", editions: { docs: [{ title: "Ohne ISBN" }] } },
+  { title: "Ohne Ausgabe" },
+] })
+
+test("Titelsuche: Antworten lesen", () => {
+  const { editions, total } = parseDnbHits(HITS([
+    { title: "\u0098Der\u009c Wal", isbn: "9783442719761", year: "März 2020" },
+    { title: "Hochschulschrift ohne ISBN" },
+    { title: "Fest", isbn: "9783630874876", note: "Pp. : EUR 25.00" },
+  ], 285))
+  assert.equal(total, 285)
+  assert.deepEqual(editions.map(e => [e.isbn, e.info.title, e.info.authors, e.info.year, e.binding]), [
+    ["9783442719761", "Der Wal", "Juli Zeh", 2020, "Taschenbuch"],
+    ["9783630874876", "Fest", "Juli Zeh", 2020, "Gebunden"],
+  ])
+  const [hit, ...rest] = parseOpenLibraryHits(JSON.parse(OL_HITS)).editions
+  assert.deepEqual([hit.isbn, hit.info.title, hit.info.authors, hit.info.year], ["9781784708245", "Overstory", "Richard Powers", 2019])
+  assert.equal(rest.length, 0)
+  assert.deepEqual(parseOpenLibraryHits({}).editions, [])
+})
+
+test("Titelsuche: Ausgaben zusammenfassen und ordnen", () => {
+  const { editions } = parseDnbHits(HITS([
+    { title: "Fragen zu Corpus Delicti", isbn: "9783442719846", year: "2026" },
+    { title: "Corpus Delicti", author: "Fremd, Ute", isbn: "9783551551672", year: "2025" },
+    { title: "Corpus Delicti", isbn: "9783442719761", year: "2010" },
+    { title: "Corpus delicti", isbn: "9783442715732", year: "2024" },
+    { title: "Corpus Delicti", isbn: "9783442715732", year: "2024" },
+  ]))
+  const order = query => groupEditions(structuredClone(editions), query).map(w => [w.title, w.authors, w.editions.map(e => e.info.year)])
+  assert.deepEqual(order({ title: "corpus delicti", author: "" })[0], ["Corpus Delicti", "Juli Zeh", [2024, 2010]])
+  assert.deepEqual(order({ title: "corpus delicti", author: "zeh" }).map(w => w[1]), ["Juli Zeh", "Juli Zeh", "Ute Fremd"])
+  assert.equal(order({ title: "", author: "Ute Fremd" })[0][1], "Ute Fremd")
+})
+
+test("Titelsuche: Anfragen, Ausfälle, nichts gefunden", async () => {
+  const urls = []
+  const serve = (dnb, openLibrary) => {
+    urls.length = 0
+    state.fetch = async url => {
+      urls.push(decodeURIComponent(url))
+      const body = url.includes("dnb.de") ? dnb : openLibrary
+      return body === null ? response("", false) : response(typeof body === "function" ? body(decodeURIComponent(url)) : body)
+    }
+  }
+  const query = { title: 'L\'été: "Wal" or (x*)', author: "J.K. Müller" }
+  const wal = HITS([{ title: "Wal", isbn: "9783442719761" }], 500)
+
+  serve(wal, OL_HITS)
+  const found = await searchBooks(query)
+  assert.deepEqual([found.kind, found.works.length, found.more, found.incomplete], ["found", 2, true, false])
+  const dnb = urls.find(url => url.includes("dnb.de"))
+  assert.ok(dnb.includes('query=TIT="L" and TIT="été" and TIT="Wal" and TIT="or" and TIT="x" and PER="J" and PER="K" and PER="Müller" and MAT=books and SPR=ger&'))
+  assert.ok(urls.some(url => url.includes("q=title:(l été wal or x) AND author:(j k müller)&")))
+
+  serve(url => (url.includes("SPR=ger") ? HITS([]) : wal), "{}")
+  assert.equal((await searchBooks(query)).works[0].title, "Wal", "ohne deutsche Ausgabe in allen Sprachen suchen")
+
+  serve(null, OL_HITS)
+  assert.equal((await searchBooks(query)).incomplete, true)
+  serve(HITS([]), "{}")
+  assert.equal((await searchBooks(query)).kind, "notFound")
+  serve(HITS([]), null)
+  assert.equal((await searchBooks(query)).kind, "unreachable")
 })
 
 test("Cover: Platzhalter überspringen, größtes nehmen", async () => {

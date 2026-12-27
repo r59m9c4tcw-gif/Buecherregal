@@ -30,7 +30,7 @@ const EMPTY: BookInfo = {
 const TIMEOUT_SECONDS = 12
 const BLURB_URL = /^https:\/\/services\.dnb\.de\/plus\/idn\/\w+\/blurb\/?$/
 
-const firstYear = (text: unknown): number | null => {
+export const firstYear = (text: unknown): number | null => {
   const match = /(1[4-9]|20)\d{2}/.exec(String(text ?? ""))
   return match ? Number(match[0]) : null
 }
@@ -57,7 +57,7 @@ function decodeXml(text: string): string {
     .trim()
 }
 
-type MarcField = { tag: string; subfields: { code: string; value: string }[] }
+export type MarcField = { tag: string; subfields: { code: string; value: string }[] }
 
 function parseMarcRecord(xml: string): MarcField[] {
   const fields: MarcField[] = []
@@ -83,9 +83,19 @@ function naturalName(name: string): string {
   return first && !rest.length ? `${first} ${last}` : name
 }
 
-export function parseDnb(xml: string, isbn: string): (BookInfo & { blurbUrl: string | null }) | null {
-  const records = [...xml.matchAll(/<(?:\w+:)?record\b[^>]*type="Bibliographic"[^>]*>([\s\S]*?)<\/(?:\w+:)?record>/g)]
+export const dnbUrl = (query: string, limit: number) =>
+  "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve" +
+  `&query=${encodeURIComponent(query)}&recordSchema=MARC21-xml&maximumRecords=${limit}`
+
+export function dnbRecords(xml: string): MarcField[][] {
+  return [...xml.matchAll(/<(?:\w+:)?record\b[^>]*type="Bibliographic"[^>]*>([\s\S]*?)<\/(?:\w+:)?record>/g)]
     .map(([, body]) => parseMarcRecord(body))
+}
+
+type DnbInfo = BookInfo & { blurbUrl: string | null }
+
+export function parseDnb(xml: string, isbn: string): DnbInfo | null {
+  const records = dnbRecords(xml)
   if (!records.length) return null
 
   const digits = (text: string) => text.replace(/[^0-9X]/gi, "")
@@ -94,7 +104,10 @@ export function parseDnb(xml: string, isbn: string): (BookInfo & { blurbUrl: str
     record.some(field => field.tag === "020" &&
       field.subfields.some(s => (s.code === "a" || s.code === "9") && digits(s.value).startsWith(isbn))),
   ) ?? records[0]
+  return dnbInfo(fields)
+}
 
+export function dnbInfo(fields: MarcField[]): DnbInfo | null {
   const get = (tag: string, code: string): string => {
     for (const field of fields) {
       if (field.tag !== tag) continue
@@ -215,15 +228,19 @@ export function coverUrlsFor(isbn: string): string[] {
 
 const isGerman = (isbn: string) => isbn.startsWith("9783")
 
+export async function load(url: string) {
+  const response = await fetch(url, { timeout: TIMEOUT_SECONDS })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  return response
+}
+
 async function request(source: Source, isbn: string): Promise<BookInfo | null> {
   const urls: Record<Source, string> = {
-    dnb: "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve" +
-      `&query=${encodeURIComponent(`NUM=${isbn}`)}&recordSchema=MARC21-xml&maximumRecords=5`,
+    dnb: dnbUrl(`NUM=${isbn}`, 5),
     openLibrary: `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`,
     google: `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=1`,
   }
-  const response = await fetch(urls[source], { timeout: TIMEOUT_SECONDS })
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const response = await load(urls[source])
   if (source === "dnb") {
     const info = parseDnb(await response.text(), isbn)
     return info?.blurbUrl ? { ...info, description: await loadBlurb(info.blurbUrl) } : info
@@ -242,13 +259,13 @@ async function loadBlurb(url: string): Promise<string> {
 }
 
 /** Die Dienste haken manchmal kurz. Ein schneller Fehler bekommt deshalb eine zweite Chance. */
-async function requestWithRetry(source: Source, isbn: string): Promise<BookInfo | null> {
+export async function retryOnce<T>(action: () => Promise<T>): Promise<T> {
   const start = Date.now()
   try {
-    return await request(source, isbn)
+    return await action()
   } catch (error) {
-    if (source === "google" || Date.now() - start > 5000) throw error
-    return request(source, isbn)
+    if (Date.now() - start > 5000) throw error
+    return action()
   }
 }
 
@@ -260,7 +277,9 @@ export async function lookupIsbn(isbn: string): Promise<LookupResult> {
   let failed = false
   const results = await Promise.all(order.map(async source => {
     try {
-      return await requestWithRetry(source, isbn)
+      return source === "google"
+        ? await request(source, isbn)
+        : await retryOnce(() => request(source, isbn))
     } catch (error) {
       console.log(`Buchsuche ${source}: ${error}`)
       // Das Tageslimit von Google ist oft erschöpft, das sagt nichts über das Buch.

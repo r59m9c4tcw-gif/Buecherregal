@@ -1,15 +1,15 @@
 import {
   Button, DatePicker, HStack, Menu, NavigationStack, Picker, ProgressView, ScrollView, Spacer, Text,
-  TextField, Toggle, VStack, modifiers, useRef, useState,
+  Toggle, VStack, useRef, useState,
 } from "scripting"
-import type { KeyboardType, VirtualNode } from "scripting"
+import type { VirtualNode } from "scripting"
 import { downloadCover, imageToTemporaryCover } from "../lib/covers"
 import { fromDay, isYear, toDay } from "../lib/dates"
 import { normalizeIsbn } from "../lib/isbn"
 import { coverUrlsFor, lookupIsbn } from "../lib/lookup"
 import { STATUS_LABEL } from "../lib/types"
 import type { Book, BookStatus } from "../lib/types"
-import { Card, Cover, LinkButton, StarPicker, attempt, pageStyle } from "./parts"
+import { Card, Cover, Field, LinkButton, StarPicker, attempt, pageStyle } from "./parts"
 import { TagChooser } from "./tags"
 import { C } from "./theme"
 
@@ -211,32 +211,6 @@ export function BookEditor({ title, book, cover, notice, onCancel, onSave }: {
 const toNumber = (text: string): number | null => {
   const value = parseInt(text, 10)
   return value > 0 ? value : null
-}
-
-function Field({ label, value, onChanged, multiline, keyboardType }: {
-  label: string
-  value: string
-  onChanged: (value: string) => void
-  multiline?: boolean
-  keyboardType?: KeyboardType
-}) {
-  return <VStack alignment="leading" spacing={5}>
-    <Text font="caption" fontWeight="medium" foregroundStyle={C.quiet}>{label}</Text>
-    <TextField
-      title={label}
-      prompt=""
-      value={value}
-      onChanged={onChanged}
-      axis={keyboardType ? "horizontal" : "vertical"}
-      lineLimit={multiline ? { min: 3, max: 12 } : keyboardType ? 1 : { min: 1, max: 4 }}
-      keyboardType={keyboardType ?? "default"}
-      autocorrectionDisabled={!multiline}
-      modifiers={modifiers()
-        .foregroundStyle(C.ink)
-        .padding({ horizontal: 12, vertical: 10 })
-        .background({ style: C.soft, shape: { type: "rect", cornerRadius: 12 } })}
-    />
-  </VStack>
 }
 
 type Precision = "day" | "year" | "unknown"

@@ -67,9 +67,10 @@ export function ShelfScreen({ onExit }: { onExit: () => void }) {
     content = <EmptyState
       systemImage="books.vertical"
       title="Hier ist noch Platz"
-      text="Fotografiere die ISBN auf der Rückseite eines Buchs. Titel, Autor:in und Cover kommen von allein dazu."
+      text="Such ein Buch nach Titel oder fotografiere die ISBN auf der Rückseite. Alle Angaben und das Cover kommen von allein dazu."
     >
-      <PrimaryButton title="Erstes Buch scannen" systemImage="barcode.viewfinder" action={() => add("scan")} />
+      <PrimaryButton title="Erstes Buch suchen" systemImage="magnifyingglass" action={() => add("find")} />
+      <LinkButton title="ISBN scannen" systemImage="barcode.viewfinder" action={() => add("scan")} />
       <LinkButton title="Von Hand eintragen" action={() => add("manual")} />
     </EmptyState>
   } else if (!visible.length) {
@@ -99,6 +100,7 @@ export function ShelfScreen({ onExit }: { onExit: () => void }) {
         topBarTrailing: [
           <Button title="Sicherung" systemImage="icloud" action={settings.open} />,
           <Menu title="Buch hinzufügen" systemImage="plus">
+            <Button title="Titel oder Autor:in suchen" systemImage="magnifyingglass" action={() => add("find")} />
             <Button title="ISBN scannen" systemImage="barcode.viewfinder" action={() => add("scan")} />
             <Button title="ISBN eingeben" systemImage="keyboard" action={() => add("type")} />
             <Button title="Von Hand eintragen" systemImage="pencil" action={() => add("manual")} />

@@ -1,8 +1,8 @@
 import {
-  Button, EmptyView, HStack, Image, Rectangle, ScrollView, Spacer, Text, VStack,
+  Button, EmptyView, HStack, Image, Rectangle, ScrollView, Spacer, Text, TextField, VStack,
   modifiers, useState,
 } from "scripting"
-import type { VirtualNode } from "scripting"
+import type { KeyboardType, VirtualNode } from "scripting"
 import { coverPath } from "../lib/covers"
 import { formatNumber, nextRating } from "../lib/query"
 import type { Book } from "../lib/types"
@@ -180,6 +180,39 @@ export function LinkButton({ title, systemImage, action, danger, disabled }: {
   </Button>
 }
 
+/** Beschriftetes Eingabefeld. Mit onSubmit ist es einzeilig und die Tastatur zeigt „Suchen“. */
+export function Field({ label, value, onChanged, multiline, keyboardType, onSubmit, autofocus }: {
+  label: string
+  value: string
+  onChanged: (value: string) => void
+  multiline?: boolean
+  keyboardType?: KeyboardType
+  onSubmit?: () => void
+  autofocus?: boolean
+}) {
+  const oneLine = !!keyboardType || !!onSubmit
+  return <VStack alignment="leading" spacing={5}>
+    <Text font="caption" fontWeight="medium" foregroundStyle={C.quiet}>{label}</Text>
+    <TextField
+      title={label}
+      prompt=""
+      value={value}
+      onChanged={onChanged}
+      axis={oneLine ? "horizontal" : "vertical"}
+      lineLimit={multiline ? { min: 3, max: 12 } : oneLine ? 1 : { min: 1, max: 4 }}
+      keyboardType={keyboardType ?? "default"}
+      autocorrectionDisabled={!multiline}
+      autofocus={autofocus}
+      submitLabel={onSubmit ? "search" : undefined}
+      onSubmit={onSubmit}
+      modifiers={modifiers()
+        .foregroundStyle(C.ink)
+        .padding({ horizontal: 12, vertical: 10 })
+        .background({ style: C.soft, shape: { type: "rect", cornerRadius: 12 } })}
+    />
+  </VStack>
+}
+
 /** Einladung statt leerer Fläche */
 export function EmptyState({ systemImage, title, text, children }: {
   systemImage: string
@@ -209,10 +242,12 @@ export function EmptyState({ systemImage, title, text, children }: {
 /**
  * Buchcover im Format 2:3. Ohne feste Breite füllt es die Spalte.
  * filePath überschreibt das gespeicherte Cover (für Entwürfe), null = keins.
+ * url zeigt ein Cover aus dem Netz. Solange es fehlt, bleibt der Leineneinband sichtbar.
  */
-export function Cover({ book, filePath, width }: {
+export function Cover({ book, filePath, url, width }: {
   book: Pick<Book, "id" | "title" | "authors" | "cover">
   filePath?: string | null
+  url?: string
   width?: number
 }) {
   const path = filePath !== undefined ? filePath : book.cover ? coverPath(book.cover) : null
@@ -220,11 +255,14 @@ export function Cover({ book, filePath, width }: {
 
   const shape = modifiers()
   if (width) shape.frame({ width, height: width * 1.5 })
+  const linen = <LinenCover book={book} small={!!width && width < 80} />
   shape
     .aspectRatio({ value: 2 / 3, contentMode: "fit" })
     .overlay(path
       ? <Image filePath={path} resizable scaleToFill />
-      : <LinenCover book={book} small={!!width && width < 80} />)
+      : linen)
+  if (url) shape.overlay(<Image imageUrl={url} placeholder={linen} resizable scaleToFill />)
+  shape
     // Falz am Buchrücken
     .overlay({
       alignment: "leading",

@@ -241,7 +241,7 @@ declare module "scripting" {
   export const Text: View<{ children?: string }>
   export const Label: View<{ title: string; systemImage: string }>
   export const Image: View<
-    ({ systemName: string } | { filePath: string }) &
+    ({ systemName: string } | { filePath: string } | { imageUrl: string; placeholder?: VirtualNode }) &
     { resizable?: boolean; scaleToFill?: boolean; scaleToFit?: boolean }
   >
   export const Rectangle: View<{ fill?: Style }>

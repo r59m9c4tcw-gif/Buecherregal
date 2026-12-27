@@ -8,6 +8,11 @@ Die Nummern folgen dem Muster **Groß.Neu.Fehler**:
 
 Das **Datenformat** zählt getrennt. Jede Version liest alle älteren Formate und stellt sie beim ersten Öffnen selbst um.
 
+## 1.3.0 (27.12.2026), Datenformat 2
+
+- Neu: Bücher nach Titel oder Autor:in suchen. Du siehst die Ausgaben mit Cover, Jahr und Verlag, tippst auf deine, und die übrigen Angaben werden über die ISBN geladen.
+- Nach dem Speichern geht es zu den Treffern zurück, praktisch für mehrere Bücher derselben Autorin.
+
 ## 1.2.0 (27.12.2026), Datenformat 2
 
 - Künftige Updates können deine Daten sicher umstellen. Vorher wird immer eine Kopie abgelegt.

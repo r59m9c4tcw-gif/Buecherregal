@@ -4,24 +4,26 @@ import {
 import type { VirtualNode } from "scripting"
 import { downloadCover } from "../lib/covers"
 import { normalizeIsbn, readIsbn } from "../lib/isbn"
-import { coverUrlsFor, lookupIsbn } from "../lib/lookup"
+import { coverUrlsFor, lookupIsbn, mergeInfo } from "../lib/lookup"
 import { library } from "../lib/store"
 import { emptyBook } from "../lib/types"
-import type { Book } from "../lib/types"
+import type { Book, BookInfo } from "../lib/types"
 import { BookEditor } from "./editor"
+import { FindBook, useFinder } from "./find"
 import { Card, Cover, EmptyState, LinkButton, PrimaryButton, attempt } from "./parts"
 import { C } from "./theme"
 
-export type AddStart = "scan" | "type" | "manual"
+/** Wege zur ISBN */
+type Input = "scan" | "type" | "find"
+export type AddStart = Input | "manual"
 
 type Step =
-  | { name: "scan"; failed?: boolean }
-  | { name: "type" }
+  | { name: Input; failed?: boolean }
   | { name: "wait"; text: string }
   | { name: "edit"; book: Book; cover: string | null; notice?: string }
   | { name: "done"; book: Book }
 
-/** Ein Buch hinzufügen: ISBN fotografieren oder tippen → suchen → prüfen → speichern */
+/** Ein Buch hinzufügen: ISBN fotografieren, tippen oder über den Titel finden → laden → prüfen → speichern */
 export function AddFlow({ start, tagIds = [], onClose }: {
   start: AddStart
   tagIds?: string[]
@@ -30,14 +32,23 @@ export function AddFlow({ start, tagIds = [], onClose }: {
   const newBook = () => ({ ...emptyBook(UUID.string(), Date.now()), tagIds })
   const [step, setStep] = useState<Step>(() =>
     start === "manual" ? { name: "edit", book: newBook(), cover: null } : { name: start })
+  // Dorthin geht es für das nächste Buch zurück.
+  const input = useRef<Input>(start === "manual" ? "scan" : start)
+  const finder = useFinder()
   const closed = useRef(false)
+
+  const goTo = (next: Input) => {
+    input.current = next
+    setStep({ name: next })
+  }
 
   const close = () => {
     closed.current = true
     onClose()
   }
 
-  const search = async (isbn: string) => {
+  /** known: was die Titelsuche schon über das Buch weiß */
+  const search = async (isbn: string, known?: BookInfo) => {
     setStep({ name: "wait", text: "Das Buch wird gesucht …" })
     const existing = library.books.find(book => book.isbn === isbn)
     if (existing) {
@@ -48,7 +59,7 @@ export function AddFlow({ start, tagIds = [], onClose }: {
         confirmLabel: "Hinzufügen",
       })
       if (!again) {
-        setStep(start === "type" ? { name: "type" } : { name: "scan" })
+        goTo(input.current)
         return
       }
     }
@@ -57,9 +68,14 @@ export function AddFlow({ start, tagIds = [], onClose }: {
     let notice: string | undefined
     const result = await lookupIsbn(isbn)
     if (result.kind === "found") {
-      const { coverUrls, ...info } = result.info
+      const { coverUrls, ...info } = mergeInfo(known ? [result.info, known] : [result.info])
       Object.assign(book, info)
       cover = await downloadCover(coverUrls)
+    } else if (known) {
+      const { coverUrls, ...info } = known
+      Object.assign(book, info)
+      cover = await downloadCover(coverUrlsFor(isbn))
+      notice = "Es ließen sich nicht alle Angaben laden. Du kannst sie später beim Bearbeiten nachladen."
     } else if (result.kind === "notFound") {
       notice = "Zu dieser ISBN wurde nichts gefunden. Trag die Angaben einfach selbst ein."
       cover = await downloadCover(coverUrlsFor(isbn))
@@ -105,12 +121,25 @@ export function AddFlow({ start, tagIds = [], onClose }: {
             systemImage="photo"
             action={() => scan(async () => (await Photos.pickPhotos(1))[0])}
           />
-          <LinkButton title="ISBN eintippen" systemImage="keyboard" action={() => setStep({ name: "type" })} />
+          <LinkButton title="ISBN eintippen" systemImage="keyboard" action={() => goTo("type")} />
+          <LinkButton title="Titel oder Autor:in suchen" systemImage="magnifyingglass" action={() => goTo("find")} />
         </EmptyState>
       </Frame>
     case "type":
       return <Frame title="ISBN eingeben" onClose={close}>
-        <IsbnInput onFound={search} />
+        <IsbnInput onFound={isbn => search(isbn)} onFind={() => goTo("find")} />
+      </Frame>
+    case "find":
+      return <Frame title="Buch suchen" onClose={close}>
+        <FindBook
+          finder={finder}
+          onPick={({ isbn, info }) => search(isbn, info)}
+          onManual={() => setStep({
+            name: "edit",
+            book: { ...newBook(), title: finder.query.title.trim(), authors: finder.query.author.trim() },
+            cover: null,
+          })}
+        />
       </Frame>
     case "wait":
       return <Frame title="Einen Moment" onClose={close}>
@@ -128,7 +157,8 @@ export function AddFlow({ start, tagIds = [], onClose }: {
         book={step.book}
         cover={step.cover}
         notice={step.notice}
-        onCancel={close}
+        // Aus der Titelsuche: zurück zu den Treffern, um eine andere Ausgabe zu wählen
+        onCancel={input.current === "find" ? () => goTo("find") : close}
         onSave={async (book, cover) => {
           const saved = await library.save(book, cover)
           HapticFeedback.lightImpact()
@@ -147,7 +177,13 @@ export function AddFlow({ start, tagIds = [], onClose }: {
             multilineTextAlignment="center"
             foregroundStyle={C.ink}
           >{`„${step.book.title}“ steht jetzt im Regal`}</Text>
-          <PrimaryButton title="Nächstes Buch scannen" systemImage="camera" action={takePhoto} />
+          {input.current === "scan"
+            ? <PrimaryButton title="Nächstes Buch scannen" systemImage="camera" action={takePhoto} />
+            : <PrimaryButton
+              title={input.current === "find" ? "Nächstes Buch suchen" : "Nächste ISBN eingeben"}
+              systemImage={input.current === "find" ? "magnifyingglass" : "keyboard"}
+              action={() => goTo(input.current)}
+            />}
           <LinkButton title="Fertig" action={close} />
         </VStack>
       </Frame>
@@ -164,6 +200,7 @@ function Frame({ title, onClose, children }: {
       background={C.page}
       navigationTitle={title}
       navigationBarTitleDisplayMode="inline"
+      scrollDismissesKeyboard="immediately"
       toolbar={{ cancellationAction: <Button title="Schließen" action={onClose} /> }}
     >
       <VStack
@@ -176,7 +213,7 @@ function Frame({ title, onClose, children }: {
   </NavigationStack>
 }
 
-function IsbnInput({ onFound }: { onFound: (isbn: string) => void }) {
+function IsbnInput({ onFound, onFind }: { onFound: (isbn: string) => void; onFind: () => void }) {
   const [value, setValue] = useState("")
   const isbn = normalizeIsbn(value)
   const complete = value.replace(/[^0-9xX]/g, "").length >= 10
@@ -204,5 +241,6 @@ function IsbnInput({ onFound }: { onFound: (isbn: string) => void }) {
       </Text>
     </Card>
     <PrimaryButton title="Buch suchen" systemImage="magnifyingglass" disabled={!isbn} action={() => onFound(isbn!)} />
+    <LinkButton title="ISBN nicht zur Hand? Titel suchen" action={onFind} />
   </VStack>
 }
