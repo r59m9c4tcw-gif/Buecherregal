@@ -7,13 +7,14 @@ import { install, response, root, state } from "../mock/runtime.mjs"
 import * as backup from "../../Buecherregal/lib/backup"
 import { coverPath, coversDirectory, downloadCover, temporaryPath } from "../../Buecherregal/lib/covers"
 import { fileStamp, formatDay, fromDay, isDay, toDay } from "../../Buecherregal/lib/dates"
+import { languageFromCode, languageOfIsbn, languageSummary, languagesIn } from "../../Buecherregal/lib/language"
 import { groupEditions, parseDnbHits, parseOpenLibraryHits, searchBooks } from "../../Buecherregal/lib/search"
 import { SCHEMA_VERSION, readFile, writeFile } from "../../Buecherregal/lib/schema"
 import { earlierStates, keepTodaysState, loadAll } from "../../Buecherregal/lib/storage"
 import { APP_VERSION } from "../../Buecherregal/lib/version"
 import { findIsbn, normalizeIsbn, readIsbn } from "../../Buecherregal/lib/isbn"
 import { lookupIsbn, parseBlurb, parseDnb, parseGoogle, parseOpenLibrary } from "../../Buecherregal/lib/lookup"
-import { filterBooks, formatNumber, nextRating, reviewYear, reviewYears, withStatus } from "../../Buecherregal/lib/query"
+import { filterBooks, formatNumber, nextRating, reviewYear, reviewYears, withStatus, lastLanguageFor } from "../../Buecherregal/lib/query"
 import { library } from "../../Buecherregal/lib/store"
 import { emptyBook } from "../../Buecherregal/lib/types"
 
@@ -96,7 +97,7 @@ test("Filter: Suche, mehrere Tags, Status, Sortierung", () => {
     book({ title: "Anfang", authors: "", status: "want" }),
     book({ title: "Offen", authors: "A. Adler", status: "reading" }),
   ]
-  const find = f => filterBooks(books, tags, { search: "", status: null, tagIds: [], sort: "title", ...f }).map(b => b.title)
+  const find = f => filterBooks(books, tags, { search: "", status: null, language: null, tagIds: [], sort: "title", ...f }).map(b => b.title)
   assert.deepEqual(find({ search: "cafe" }), ["Café Größenwahn"])
   assert.deepEqual(find({ search: "kafka prozess" }), ["Der Prozess"])
   assert.deepEqual(find({ search: "groessenwahn" }), [])
@@ -200,6 +201,49 @@ test("Suche: nicht erreichbar, nichts gefunden, eine Quelle fällt aus", async (
   assert.ok(result.info.coverUrls[0].includes("dnb"))
 })
 
+// ---------------------------------------------------------------- Sprache
+
+test("Sprache: Kürzel, ISBN, Zusammenfassung, Filter", () => {
+  assert.deepEqual(["ger", "de", "DEU", "eng", "en-GB", "fre", "und", "", undefined].map(languageFromCode), ["de", "de", "de", "en", "en", "other", null, null, null])
+  assert.deepEqual(["9783442719761", "9781784708245", "9782070360024"].map(languageOfIsbn), ["de", "en", null])
+  const tags = [{ id: "k", name: "Krimi" }]
+  const books = [
+    book({ title: "A", language: "de", tagIds: ["k"] }), book({ title: "B", language: "en", tagIds: ["k"] }),
+    book({ title: "C", language: "en" }), book({ title: "D" }),
+  ]
+  assert.equal(languageSummary(books), "2 Englisch, 1 Deutsch")
+  assert.equal(languageSummary([books[3]]), "")
+  assert.deepEqual(languagesIn(books), ["de", "en", "none"])
+  const find = f => filterBooks(books, tags, { search: "", status: null, language: null, tagIds: [], sort: "title", ...f }).map(b => b.title).join("")
+  assert.equal(find({}), "ABCD")
+  assert.equal(find({ language: "en" }), "BC")
+  assert.equal(find({ language: "en", tagIds: ["k"] }), "B")
+  assert.equal(find({ language: "en", search: "krimi" }), "B")
+  assert.equal(find({ search: "englisch krimi" }), "B")
+  assert.equal(find({ language: "none" }), "D")
+})
+
+test("Sprache: Was lese ich bei dieser Autorin?", () => {
+  const books = [
+    book({ authors: "J. K. Rowling", language: "de", finishedAt: "2020" }),
+    book({ authors: "J.K. Rowling, Jemand Anders", language: "en", finishedAt: "2024-03-01" }),
+    book({ authors: "J.K. Rowling", language: "de", status: "want" }),
+    book({ authors: "J.K. Rowling", finishedAt: "2026" }),
+    book({ authors: "", language: "de", finishedAt: "2026" }),
+  ]
+  assert.deepEqual(lastLanguageFor(books, "J. K. Rowling"), { name: "J. K. Rowling", language: "en" })
+  assert.equal(lastLanguageFor(books, "Rowling"), null)
+  assert.equal(lastLanguageFor(books, ""), null)
+})
+
+test("Sprache kommt beim Laden mit, sonst aus der ISBN", async () => {
+  const dnb = language => DNB(`<datafield tag="041"><subfield code="a">${language}</subfield><subfield code="a">fre</subfield></datafield><datafield tag="245"><subfield code="a">Da</subfield></datafield>`)
+  state.fetch = async url => response(url.includes("dnb") ? dnb("eng") : "{}")
+  assert.equal((await lookupIsbn("9783551551672")).info.language, "en", "englisches Buch aus deutschem Verlag")
+  state.fetch = async url => response(url.includes("dnb") ? "<x/>" : url.includes("google") ? "{}" : JSON.stringify({ "ISBN:9781784708245": { title: "Da" } }))
+  assert.equal((await lookupIsbn("9781784708245")).info.language, "en")
+})
+
 // ---------------------------------------------------------------- Titelsuche
 
 const HIT = ({ title, author = "Zeh, Juli", isbn, year = "2020", note = "Broschur : EUR 12.00 (DE)" }) => `<record><recordData><record xmlns="http://www.loc.gov/MARC21/slim" type="Bibliographic">
@@ -255,7 +299,7 @@ test("Titelsuche: Anfragen, Ausfälle, nichts gefunden", async () => {
       return body === null ? response("", false) : response(typeof body === "function" ? body(decodeURIComponent(url)) : body)
     }
   }
-  const query = { title: 'L\'été: "Wal" or (x*)', author: "J.K. Müller" }
+  const query = { language: "all", title: 'L\'été: "Wal" or (x*)', author: "J.K. Müller" }
   const wal = HITS([{ title: "Wal", isbn: "9783442719761" }], 500)
 
   serve(wal, OL_HITS)
@@ -267,6 +311,11 @@ test("Titelsuche: Anfragen, Ausfälle, nichts gefunden", async () => {
 
   serve(url => (url.includes("SPR=ger") ? HITS([]) : wal), "{}")
   assert.equal((await searchBooks(query)).works[0].title, "Wal", "ohne deutsche Ausgabe in allen Sprachen suchen")
+
+  serve(HITS([]), OL_HITS)
+  await searchBooks({ ...query, language: "en" })
+  assert.ok(urls.some(url => url.includes("MAT=books and SPR=eng&")) && urls.some(url => url.includes(" AND language:eng&limit=40&")))
+  assert.equal(urls.length, 2, "auf Englisch heißt nur auf Englisch")
 
   serve(null, OL_HITS)
   assert.equal((await searchBooks(query)).incomplete, true)
@@ -393,7 +442,7 @@ const project = file => path.join(process.env.PROJEKT, file)
 const example = name => fs.readFileSync(project(`dev/test/daten/${name}.json`), "utf8")
 
 /** Alle Beispieldateien enthalten dieselben vier Bücher. */
-function checkExample({ books, tags }) {
+function checkExample({ books, tags }, version = 1) {
   const names = b => b.tagIds.map(id => tags.find(t => t.id === id).name).sort()
   assert.deepEqual(tags.map(t => t.name).sort(), ["Krimi", "Noch leer", "Sommer in Italien"])
   assert.deepEqual(books.map(b => b.title), ["Die Uhrmacherin von Triest", "Moos", "Später", "Gerade dabei"])
@@ -401,9 +450,11 @@ function checkExample({ books, tags }) {
   assert.match(cover, /^[0-9A-F-]{36}\.jpg$/)
   assert.deepEqual(first, {
     id: "buch-1", title: "Die Uhrmacherin von Triest", subtitle: "Roman", authors: "Elena Marchetti", isbn: "9783551551672",
-    publisher: "Birkenverlag", year: 2019, pages: 356, description: "Zeile 1\nZeile 2", status: "read", rating: 4.5,
+    language: "de", publisher: "Birkenverlag", year: 2019, pages: 356, description: "Zeile 1\nZeile 2", status: "read", rating: 4.5,
     startedAt: "2026-01-05", finishedAt: "2026-02-03", notes: "„Schön“ 🌻", createdAt: 1700000000000,
   })
+  // Vor Format 3 gab es keine Sprache, dort verrät sie nur die ISBN.
+  assert.deepEqual(books.map(b => b.language), version < 3 ? ["de", null, null, null] : ["de", null, "en", "other"])
   assert.deepEqual(books.map(names), [["Krimi", "Sommer in Italien"], ["Sommer in Italien"], [], []])
   assert.deepEqual(books.map(b => [b.status, b.startedAt, b.finishedAt]), [["read", "2026-01-05", "2026-02-03"], ["read", null, "2015"], ["want", null, null], ["reading", "2026-03-01", null]])
 }
@@ -412,7 +463,7 @@ for (let version = 1; version <= SCHEMA_VERSION; version++) {
   for (const kind of ["daten", "sicherung"]) {
     test(`Format ${version} (${kind}) bleibt für immer lesbar`, () => {
       const { data, changed } = readFile(example(`v${version}-${kind}`))
-      checkExample(data)
+      checkExample(data, version)
       assert.equal(changed, version < SCHEMA_VERSION)
       assert.deepEqual(readFile(writeFile(data)), { data, changed: false }, "danach stabil")
     })
@@ -434,6 +485,12 @@ test("Versionsnummern passen zusammen", () => {
   const { version } = JSON.parse(fs.readFileSync(project("Buecherregal/script.json"), "utf8"))
   assert.equal(APP_VERSION, version)
   assert.match(fs.readFileSync(project("CHANGELOG.md"), "utf8"), new RegExp(`^## ${version.replaceAll(".", "\\.")} `, "m"))
+})
+
+test("Umstellung auf Format 3 liest die Sprache aus der ISBN", () => {
+  const isbns = ["9783551551672", "9780141036137", "9781784708245", "9782070360024", "9798600000000", "", undefined]
+  const { data } = readFile(JSON.stringify({ format: "buecherregal", version: 2, tags: [], books: isbns.map((isbn, i) => ({ id: `${i}`, title: "T", isbn })) }))
+  assert.deepEqual(data.books.map(b => b.language), ["de", "en", "en", null, null, null, null])
 })
 
 test("Fremde und beschädigte Angaben", () => {
@@ -623,7 +680,7 @@ test("Viele Bücher bleiben schnell", async () => {
   await library.replace(many, [])
   const start = performance.now()
   await library.load()
-  filterBooks(library.books, [], { search: "autorin 7", status: "read", tagIds: [], sort: "title" })
+  filterBooks(library.books, [], { search: "autorin 7", status: "read", language: null, tagIds: [], sort: "title" })
   assert.ok(performance.now() - start < 1000)
   fs.rmSync(root, { recursive: true })
 })

@@ -2,6 +2,8 @@ import {
   Button, EmptyView, HStack, LazyVGrid, LazyVStack, Spacer, Text, VStack, modifiers, useState,
 } from "scripting"
 import { formatDay } from "../lib/dates"
+import { LANGUAGE_LABEL, LANGUAGE_SHORT, languagesIn } from "../lib/language"
+import { library } from "../lib/store"
 import { STATUS_LABEL } from "../lib/types"
 import type { Book } from "../lib/types"
 import { BookDetail } from "./detail"
@@ -53,10 +55,21 @@ export function BookGrid({ books, onOpen }: BooksProps) {
 }
 
 function BookState({ book }: { book: Book }) {
-  if (book.status !== "read") {
-    return <Text font="caption" foregroundStyle={C.accent}>{STATUS_LABEL[book.status]}</Text>
-  }
-  return book.rating ? <Stars rating={book.rating} /> : <EmptyView />
+  // Das Kürzel hilft nur, wenn nicht ohnehin alle Bücher in derselben Sprache sind.
+  const language = languagesIn(library.books).length > 1 ? book.language : null
+  return <HStack spacing={6}>
+    {language
+      ? <Text
+        font="caption"
+        fontWeight="semibold"
+        foregroundStyle={C.quiet}
+        accessibilityLabel={LANGUAGE_LABEL[language]}
+      >{LANGUAGE_SHORT[language]}</Text>
+      : null}
+    {book.status !== "read"
+      ? <Text font="caption" foregroundStyle={C.accent}>{STATUS_LABEL[book.status]}</Text>
+      : book.rating ? <Stars rating={book.rating} /> : <EmptyView />}
+  </HStack>
 }
 
 export function BookRows({ books, onOpen }: BooksProps) {

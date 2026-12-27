@@ -138,7 +138,7 @@ export const Text = p => {
 const SYMBOLS = {
   "star.fill": "★", star: "☆", "star.leadinghalf.filled": "★", plus: "＋", xmark: "✕", ellipsis: "⋯", "chevron.right": "›", "chevron.down": "⌄",
   magnifyingglass: "⌕", "xmark.circle.fill": "⊗", tag: "#", "checkmark.circle.fill": "●", circle: "○", icloud: "☁", "icloud.and.arrow.up": "☁",
-  "books.vertical": "▥", "square.stack": "❐", "sun.max": "☀", "barcode.viewfinder": "▦", "text.viewfinder": "▤", pencil: "✎", "arrow.up.arrow.down": "⇅", trash: "🗑", keyboard: "⌨",
+  "books.vertical": "▥", "square.stack": "❐", "sun.max": "☀", "barcode.viewfinder": "▦", "text.viewfinder": "▤", pencil: "✎", "arrow.up.arrow.down": "⇅", trash: "🗑", keyboard: "⌨", globe: "◍",
   folder: "🗀", "clock.arrow.circlepath": "↺", "square.and.arrow.down": "⤓", "arrow.down.circle": "⤓", camera: "◉", photo: "▣", book: "▯", "book.closed": "▮",
   "exclamationmark.triangle": "⚠",
 }

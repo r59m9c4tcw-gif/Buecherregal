@@ -1,5 +1,7 @@
-import type { Book, BookStatus, Tag } from "./types"
 import { monthOf, yearOf } from "./dates"
+import { LANGUAGE_LABEL } from "./language"
+import type { LanguageFilter } from "./language"
+import type { Book, BookStatus, Language, Tag } from "./types"
 
 export type SortKey = "finished" | "added" | "title" | "author" | "rating"
 
@@ -14,6 +16,7 @@ export const SORT_LABEL: Record<SortKey, string> = {
 export type Filter = {
   search: string
   status: BookStatus | null
+  language: LanguageFilter | null
   /** Ein Buch muss alle gewählten Tags haben. */
   tagIds: string[]
   sort: SortKey
@@ -69,6 +72,7 @@ export function filterBooks(books: Book[], tags: Tag[], filter: Filter): Book[] 
   return books
     .filter(book => {
       if (filter.status && book.status !== filter.status) return false
+      if (filter.language && (book.language ?? "none") !== filter.language) return false
       if (!filter.tagIds.every(id => book.tagIds.includes(id))) return false
       if (!words.length) return true
       const haystack = fold([
@@ -77,11 +81,30 @@ export function filterBooks(books: Book[], tags: Tag[], filter: Filter): Book[] 
         book.authors,
         book.isbn,
         book.publisher,
+        book.language ? LANGUAGE_LABEL[book.language] : "",
         ...book.tagIds.map(id => tagNames.get(id) ?? ""),
       ].join(" "))
       return words.every(word => haystack.includes(word))
     })
     .sort(comparators[filter.sort])
+}
+
+const authorNames = (authors: string) =>
+  authors.split(",").map(name => ({ name: name.trim(), key: fold(name).replace(/[^\p{L}]/gu, "") })).filter(({ key }) => key)
+
+/**
+ * In welcher Sprache zuletzt etwas von dieser Autorin oder diesem Autor gelesen wurde.
+ * "J.K. Rowling" und "J. K. Rowling" gelten als dieselbe Person.
+ */
+export function lastLanguageFor(books: Book[], authors: string): { name: string; language: Language } | null {
+  const wanted = authorNames(authors)
+  const latest = books
+    .filter(book => book.language && book.status !== "want" &&
+      authorNames(book.authors).some(({ key }) => wanted.some(person => person.key === key)))
+    .sort(comparators.finished)[0]
+  if (!latest) return null
+  const keys = authorNames(latest.authors).map(({ key }) => key)
+  return { name: wanted.find(({ key }) => keys.includes(key))!.name, language: latest.language! }
 }
 
 export type YearReview = {

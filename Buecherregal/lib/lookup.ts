@@ -1,3 +1,4 @@
+import { languageFromCode, languageOfIsbn } from "./language"
 import type { BookInfo } from "./types"
 
 /**
@@ -20,6 +21,7 @@ const EMPTY: BookInfo = {
   title: "",
   subtitle: "",
   authors: "",
+  language: null,
   publisher: "",
   year: null,
   pages: null,
@@ -140,6 +142,7 @@ export function dnbInfo(fields: MarcField[]): DnbInfo | null {
     // Verlage hängen hinter "|" gern Werbung an: "Roman | Der große Bestseller"
     subtitle: get("245", "b").split(" | ")[0].replace(/\s*\/\s*$/, ""),
     authors: [...new Set((authors.length ? authors : people.slice(0, 1)).map(p => p.name))].join(", "),
+    language: languageFromCode(get("041", "a")),
     publisher: get("264", "b") || get("260", "b"),
     year: firstYear(get("264", "c") || get("260", "c")),
     pages: positive(/(\d+)\s*(?:S\.|Seiten)/.exec(get("300", "a"))?.[1]),
@@ -192,6 +195,7 @@ export function parseGoogle(json: any): BookInfo | null {
     title: String(book.title),
     subtitle: String(book.subtitle ?? ""),
     authors: Array.isArray(book.authors) ? book.authors.join(", ") : "",
+    language: languageFromCode(book.language),
     publisher: String(book.publisher ?? ""),
     year: firstYear(book.publishedDate),
     pages: positive(book.pageCount),
@@ -212,6 +216,7 @@ export function mergeInfo(infos: BookInfo[], extraCovers: string[] = []): BookIn
     // Untertitel nur aus derselben Quelle, sonst passt er womöglich nicht zum Titel.
     subtitle: titleSource?.subtitle ?? "",
     authors: pick("authors"),
+    language: pick("language"),
     publisher: pick("publisher"),
     year: pick("year"),
     pages: pick("pages"),
@@ -289,6 +294,9 @@ export async function lookupIsbn(isbn: string): Promise<LookupResult> {
   }))
 
   const infos = results.filter((info): info is BookInfo => info !== null)
-  if (infos.length) return { kind: "found", info: mergeInfo(infos, coverUrlsFor(isbn)) }
+  if (infos.length) {
+    const info = mergeInfo(infos, coverUrlsFor(isbn))
+    return { kind: "found", info: { ...info, language: info.language ?? languageOfIsbn(isbn) } }
+  }
   return { kind: failed ? "unreachable" : "notFound" }
 }

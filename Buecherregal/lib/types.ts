@@ -1,11 +1,15 @@
 export type BookStatus = "read" | "reading" | "want"
 
+export type Language = "de" | "en" | "other"
+
 export type Book = {
   id: string
   title: string
   subtitle: string
   authors: string
   isbn: string
+  /** Sprache dieser Ausgabe, null = nicht angegeben */
+  language: Language | null
   publisher: string
   year: number | null
   pages: number | null
@@ -35,6 +39,7 @@ export type BookInfo = {
   title: string
   subtitle: string
   authors: string
+  language: Language | null
   publisher: string
   year: number | null
   pages: number | null
@@ -55,6 +60,7 @@ export function emptyBook(id: string, now: number): Book {
     subtitle: "",
     authors: "",
     isbn: "",
+    language: null,
     publisher: "",
     year: null,
     pages: null,

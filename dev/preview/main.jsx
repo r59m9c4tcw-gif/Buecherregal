@@ -18,6 +18,8 @@ const BOOKS = [
   ["Wintergarten", "Mira Lindqvist", "want", 0, null, [], 305, null],
   ["Die Vermessung der Wolken", "Pavel Hron", "read", 4, "2025", ["Sachbuch"], 290, ["#8fa6b2", "#f5efe3", "sun"]],
 ]
+// "Elena Marchetti" gibt es in beiden Sprachen, zuletzt auf Englisch.
+const LANGUAGES = ["de", "en", "en", "de", "de", "de", "de", "de", "en", null, "de"]
 const art = { tree: c => `<circle cx="100" cy="185" r="52" fill="${c}"/><rect x="95" y="185" width="10" height="90" fill="${c}"/>`, sun: c => `<circle cx="100" cy="210" r="46" fill="${c}"/><rect y="235" width="200" height="4" fill="${c}"/>`, ring: c => `<circle cx="100" cy="200" r="50" fill="none" stroke="${c}" stroke-width="9"/>` }
 const coverSvg = (title, author, [bg, fg, kind]) => {
   const lines = title.split(/(?<=.{9,})\s/)
@@ -70,7 +72,7 @@ async function start() {
       for (const tag of tags) tagIds.push((await library.addTag(tag)).id)
       if (art) files.set(`c${i}.jpg`, coverSvg(title, authors, art))
       await library.save({
-        ...emptyBook(`buch-${i}`, now - i), title, authors, status, rating, finishedAt, tagIds, pages, cover: art ? `c${i}.jpg` : null,
+        ...emptyBook(`buch-${i}`, now - i), title, authors, status, rating, finishedAt, language: LANGUAGES[i], tagIds, pages, cover: art ? `c${i}.jpg` : null,
         ...(i === 0 ? { subtitle: "Roman", publisher: "Birkenverlag", year: 2024, isbn: "9783551551672", startedAt: "2026-11-12",
           notes: "Dieses leise Ende. Ich habe das letzte Kapitel zweimal gelesen und dann das Licht noch lange angelassen.",
           description: "Drei Generationen, ein Haus und ein Sommer, in dem alles zur Sprache kommt. ".repeat(6).trim() } : {}),

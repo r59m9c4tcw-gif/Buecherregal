@@ -2,15 +2,17 @@ import {
   Button, EmptyView, HStack, Image, LazyVStack, Menu, NavigationStack, ScrollView, Spacer, Text,
   VStack, ZStack, modifiers, useState,
 } from "scripting"
+import { languageSummary, languagesIn } from "../lib/language"
+import type { LanguageFilter } from "../lib/language"
 import { countBooks, filterBooks } from "../lib/query"
 import { library, useLibrary } from "../lib/store"
 import type { Book } from "../lib/types"
 import { BookGrid, useBookPage } from "./books"
-import { Cover, EmptyState, Heading, PrimaryButton, attempt, pageStyle, useSheet } from "./parts"
+import { ChipRow, Cover, EmptyState, Heading, PrimaryButton, attempt, languageChips, pageStyle, useSheet } from "./parts"
 import { C } from "./theme"
 
 const booksIn = (books: Book[], tagId: string) =>
-  filterBooks(books, [], { search: "", status: null, tagIds: [tagId], sort: "finished" })
+  filterBooks(books, [], { search: "", status: null, language: null, tagIds: [tagId], sort: "finished" })
 
 /** Jeder Tag ist eine Liste. */
 export function ListsScreen() {
@@ -121,9 +123,13 @@ function ListPage({ id, onClose }: { id: string; onClose: () => void }) {
   const { books } = useLibrary()
   const tag = library.tag(id)
   const page = useBookPage()
+  const [language, setLanguage] = useState<LanguageFilter | null>(null)
   const picker = useSheet(close => <MemberPicker tagId={id} onClose={close} />)
   if (!tag) return <EmptyView />
   const members = booksIn(books, id)
+  const languages = languagesIn(members)
+  const active = language && languages.length > 1 && languages.includes(language) ? language : null
+  const visible = active ? members.filter(book => (book.language ?? "none") === active) : members
 
   const rename = async () => {
     const name = await Dialog.prompt({
@@ -164,9 +170,14 @@ function ListPage({ id, onClose }: { id: string; onClose: () => void }) {
     }}
   >
     <VStack alignment="leading" spacing={22} modifiers={pageStyle()}>
-      <Heading subtitle={members.length ? countBooks(members.length) : undefined}>{tag.name}</Heading>
+      <Heading
+        subtitle={members.length
+          ? [countBooks(members.length), languageSummary(members)].filter(Boolean).join(": ")
+          : undefined}
+      >{tag.name}</Heading>
+      {languages.length > 1 ? <ChipRow>{languageChips(members, active, setLanguage)}</ChipRow> : null}
       {members.length
-        ? <BookGrid books={members} onOpen={page.open} />
+        ? <BookGrid books={visible} onOpen={page.open} />
         : <EmptyState
           systemImage="book"
           title="Diese Liste ist noch leer"
@@ -183,7 +194,7 @@ function MemberPicker({ tagId, onClose }: { tagId: string; onClose: () => void }
   const { books } = useLibrary()
   const [chosen, setChosen] = useState<string[]>(() =>
     books.filter(book => book.tagIds.includes(tagId)).map(book => book.id))
-  const sorted = filterBooks(books, [], { search: "", status: null, tagIds: [], sort: "title" })
+  const sorted = filterBooks(books, [], { search: "", status: null, language: null, tagIds: [], sort: "title" })
 
   return <NavigationStack tint={C.accent}>
     <ScrollView

@@ -4,6 +4,8 @@ import {
 } from "scripting"
 import type { VirtualNode } from "scripting"
 import { yearOf } from "../lib/dates"
+import { languageSummary, languagesIn } from "../lib/language"
+import type { LanguageFilter } from "../lib/language"
 import { SORT_LABEL, countBooks, filterBooks } from "../lib/query"
 import type { SortKey } from "../lib/query"
 import { library, useLibrary } from "../lib/store"
@@ -12,7 +14,7 @@ import type { BookStatus } from "../lib/types"
 import { AddFlow } from "./add_flow"
 import type { AddStart } from "./add_flow"
 import { BookGrid, BookRows, useBookPage } from "./books"
-import { Chip, ChipRow, EmptyState, Heading, LinkButton, PrimaryButton, pageStyle, useSheet } from "./parts"
+import { Chip, ChipRow, EmptyState, Heading, LinkButton, PrimaryButton, languageChips, pageStyle, useSheet } from "./parts"
 import { Settings } from "./settings"
 import { C } from "./theme"
 
@@ -25,6 +27,7 @@ export function ShelfScreen({ onExit }: { onExit: () => void }) {
   const { books, tags, ready, error } = useLibrary()
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<BookStatus | null>(null)
+  const [language, setLanguage] = useState<LanguageFilter | null>(null)
   const [tagIds, setTagIds] = useState<string[]>([])
   const [sort, setSort] = useState<SortKey>(() => {
     const saved = Storage.get<SortKey>(SORT_KEY)
@@ -44,11 +47,14 @@ export function ShelfScreen({ onExit }: { onExit: () => void }) {
 
   // Ein gelöschter Tag darf nicht unsichtbar weiterfiltern.
   const activeTags = tagIds.filter(id => library.tag(id))
-  const visible = filterBooks(books, tags, { search, status, tagIds: activeTags, sort })
-  const filtered = !!search.trim() || !!status || activeTags.length > 0
+  const languages = languagesIn(books)
+  const activeLanguage = language && languages.length > 1 && languages.includes(language) ? language : null
+  const visible = filterBooks(books, tags, { search, status, language: activeLanguage, tagIds: activeTags, sort })
+  const filtered = !!search.trim() || !!status || !!activeLanguage || activeTags.length > 0
   const reset = () => {
     setSearch("")
     setStatus(null)
+    setLanguage(null)
     setTagIds([])
   }
 
@@ -130,8 +136,9 @@ export function ShelfScreen({ onExit }: { onExit: () => void }) {
                   action={() => setStatus(status === key ? null : key)}
                 />)}
             </ChipRow>
-            {tags.length
+            {tags.length || languages.length > 1
               ? <ChipRow>
+                {languageChips(books, activeLanguage, setLanguage)}
                 {tags.map(tag => {
                   const selected = activeTags.includes(tag.id)
                   return <Chip
@@ -151,7 +158,7 @@ export function ShelfScreen({ onExit }: { onExit: () => void }) {
         {books.length
           ? <HStack>
             <Text font="subheadline" foregroundStyle={C.quiet}>
-              {filtered ? countBooks(visible.length) : SORT_LABEL[sort]}
+              {filtered ? [countBooks(visible.length), languageSummary(visible)].filter(Boolean).join(": ") : SORT_LABEL[sort]}
             </Text>
             <Spacer />
             <ViewMenu
@@ -185,7 +192,7 @@ function SearchField({ value, onChanged }: { value: string; onChanged: (value: s
     <Image systemName="magnifyingglass" foregroundStyle={C.quiet} accessibilityHidden />
     <TextField
       title="Suchen"
-      prompt="Titel, Autor:in oder Tag"
+      prompt="Titel, Autor:in, Tag, Sprache"
       value={value}
       onChanged={onChanged}
       submitLabel="search"

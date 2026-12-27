@@ -1,4 +1,5 @@
 import { normalizeIsbn } from "./isbn"
+import { languageFromCode, languageOfIsbn } from "./language"
 import { dnbInfo, dnbRecords, dnbUrl, firstYear, load, retryOnce } from "./lookup"
 import { fold } from "./query"
 import type { BookInfo } from "./types"
@@ -22,7 +23,7 @@ export type Edition = {
 /** Alle gefundenen Ausgaben eines Buchs, neueste zuerst */
 export type Work = { key: string; title: string; authors: string; editions: Edition[] }
 
-export type Query = { title: string; author: string }
+export type Query = { title: string; author: string; language: "all" | "de" | "en" }
 
 export type SearchResult =
   | {
@@ -39,12 +40,16 @@ export type SearchResult =
 type Hits = { editions: Edition[]; total: number }
 
 const DNB_LIMIT = 100
-const OPEN_LIBRARY_LIMIT = 20
+/** Englische Bücher kennt vor allem Open Library. */
+const openLibraryLimit = ({ language }: Query) => (language === "en" ? 40 : 20)
+
+/** So heißen die Sprachen in beiden Katalogen. */
+const CATALOG_CODE = { de: "ger", en: "eng" }
 
 /** Nur Wörter und Zahlen, damit Satzzeichen nicht als Suchbefehl gelten. */
 export const wordsIn = (text: string): string[] => text.normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? []
 
-export const canSearch = ({ title, author }: Query) => wordsIn(title + " " + author).length > 0
+export const canSearch = ({ title, author }: Pick<Query, "title" | "author">) => wordsIn(title + " " + author).length > 0
 
 // ---------------------------------------------------------------- Quellen
 
@@ -90,6 +95,7 @@ export function parseOpenLibraryHits(json: any): Hits {
         title: String(edition.title),
         subtitle: "",
         authors: [...new Set(authors)].slice(0, 3).join(", "),
+        language: languageFromCode(edition.language?.[0]) ?? languageOfIsbn(isbn),
         publisher: String(edition.publisher?.[0] ?? ""),
         year: firstYear(edition.publish_date?.[0]),
         pages: null,
@@ -101,7 +107,7 @@ export function parseOpenLibraryHits(json: any): Hits {
   return { editions, total: Number(json?.numFound ?? 0) }
 }
 
-async function searchDnb({ title, author }: Query): Promise<Hits> {
+async function searchDnb({ title, author, language }: Query): Promise<Hits> {
   // MAT=books: nur Gedrucktes, also keine Hörbücher und Filme
   const terms = [
     ...wordsIn(title).map(word => `TIT="${word}"`),
@@ -110,18 +116,24 @@ async function searchDnb({ title, author }: Query): Promise<Hits> {
   ]
   const ask = (query: string[]) => retryOnce(async () =>
     parseDnbHits(await (await load(dnbUrl(query.join(" and "), DNB_LIMIT))).text()))
+  if (language !== "all") return ask([...terms, `SPR=${CATALOG_CODE[language]}`])
   const german = await ask([...terms, "SPR=ger"])
   return german.editions.length ? german : ask(terms)
 }
 
-function searchOpenLibrary({ title, author }: Query): Promise<Hits> {
+function searchOpenLibrary(search: Query): Promise<Hits> {
+  const { title, author, language } = search
   const part = (field: string, text: string) => {
     const words = wordsIn(text).map(word => word.toLowerCase())
     return words.length ? [`${field}:(${words.join(" ")})`] : []
   }
-  const query = [...part("title", title), ...part("author", author)].join(" AND ")
-  const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=${OPEN_LIBRARY_LIMIT}` +
-    "&fields=key,title,author_name,editions,editions.key,editions.title,editions.isbn,editions.publisher," +
+  const query = [
+    ...part("title", title),
+    ...part("author", author),
+    ...(language === "all" ? [] : [`language:${CATALOG_CODE[language]}`]),
+  ].join(" AND ")
+  const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=${openLibraryLimit(search)}` +
+    "&fields=key,title,author_name,editions,editions.key,editions.title,editions.isbn,editions.language,editions.publisher," +
     "editions.publish_date,editions.cover_i"
   return retryOnce(async () => parseOpenLibraryHits(await (await load(url)).json()))
 }
@@ -131,7 +143,7 @@ function searchOpenLibrary({ title, author }: Query): Promise<Hits> {
 const plain = (text: string) => wordsIn(fold(text)).join(" ")
 
 /** Fasst Ausgaben desselben Buchs zusammen und stellt die besten Treffer nach vorn. */
-export function groupEditions(editions: Edition[], { title, author }: Query): Work[] {
+export function groupEditions(editions: Edition[], { title, author }: Pick<Query, "title" | "author">): Work[] {
   const works = new Map<string, Work>()
   const seen = new Set<string>()
   for (const edition of editions) {
@@ -190,5 +202,7 @@ export async function searchBooks(query: Query): Promise<SearchResult> {
   ])
   const works = groupEditions([...dnb.editions, ...openLibrary.editions], query)
   if (!works.length) return { kind: failed ? "unreachable" : "notFound" }
-  return { kind: "found", works, more: dnb.total > DNB_LIMIT, incomplete: failed }
+  const more = dnb.total > DNB_LIMIT ||
+    (query.language === "en" && openLibrary.total > openLibraryLimit(query))
+  return { kind: "found", works, more, incomplete: failed }
 }

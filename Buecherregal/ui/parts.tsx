@@ -4,6 +4,8 @@ import {
 } from "scripting"
 import type { KeyboardType, VirtualNode } from "scripting"
 import { coverPath } from "../lib/covers"
+import { languageFilterLabel, languagesIn } from "../lib/language"
+import type { LanguageFilter } from "../lib/language"
 import { formatNumber, nextRating } from "../lib/query"
 import type { Book } from "../lib/types"
 import { C, SHADOW, linenFor } from "./theme"
@@ -123,6 +125,24 @@ export function Chip({ title, selected, systemImage, action }: {
     action={action}
     accessibilityAddTraits={selected ? "isSelected" : undefined}
   >{label}</Button>
+}
+
+/** Sprachfilter. Er erscheint erst, wenn es etwas zu unterscheiden gibt. */
+export function languageChips(
+  books: Book[],
+  active: LanguageFilter | null,
+  onChanged: (next: LanguageFilter | null) => void,
+): VirtualNode[] {
+  const available = languagesIn(books)
+  if (available.length < 2) return []
+  return available.map(value =>
+    <Chip
+      key={value}
+      title={languageFilterLabel(value)}
+      systemImage="globe"
+      selected={active === value}
+      action={() => onChanged(active === value ? null : value)}
+    />)
 }
 
 /** Waagerecht scrollende Reihe, die bis an den Bildschirmrand läuft */

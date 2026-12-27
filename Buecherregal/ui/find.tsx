@@ -1,6 +1,7 @@
 import {
-  Button, EmptyView, HStack, Image, LazyVStack, ProgressView, Spacer, Text, VStack, useRef, useState,
+  Button, EmptyView, HStack, Image, LazyVStack, Picker, ProgressView, Spacer, Text, VStack, useRef, useState,
 } from "scripting"
+import { LANGUAGE_LABEL } from "../lib/language"
 import { canSearch, searchBooks } from "../lib/search"
 import type { Edition, Query, SearchResult, Work } from "../lib/search"
 import { useLibrary } from "../lib/store"
@@ -11,16 +12,16 @@ const FEW = 3
 
 /** Eingaben und Treffer der Suche. Sie bleiben erhalten, während ein Buch bearbeitet wird. */
 export function useFinder() {
-  const [query, setQuery] = useState<Query>({ title: "", author: "" })
+  const [query, setQuery] = useState<Query>({ title: "", author: "", language: "all" })
   const [result, setResult] = useState<SearchResult | null>(null)
   const [busy, setBusy] = useState(false)
   const round = useRef(0)
 
-  const run = async () => {
-    if (!canSearch(query)) return
+  const run = async (wanted: Query = query) => {
+    if (!canSearch(wanted)) return
     const mine = ++round.current
     setBusy(true)
-    const next = await searchBooks(query)
+    const next = await searchBooks(wanted)
     // Eine neuere Suche hat Vorrang.
     if (mine !== round.current) return
     setResult(next)
@@ -41,18 +42,33 @@ export function FindBook({ finder, onPick, onManual }: {
         label="Titel"
         value={query.title}
         onChanged={title => setQuery({ ...query, title })}
-        onSubmit={run}
+        onSubmit={() => run()}
         autofocus={!result}
       />
       <Field
         label="Autor:in"
         value={query.author}
         onChanged={author => setQuery({ ...query, author })}
-        onSubmit={run}
+        onSubmit={() => run()}
       />
+      <Picker
+        title="Sprache"
+        pickerStyle="segmented"
+        value={query.language}
+        onChanged={(language: string) => {
+          const next = { ...query, language: language as Query["language"] }
+          setQuery(next)
+          // Steht schon eine Liste da, soll sie gleich zur Auswahl passen.
+          if (result || busy) run(next)
+        }}
+      >
+        <Text tag="all">Alle</Text>
+        <Text tag="de">{LANGUAGE_LABEL.de}</Text>
+        <Text tag="en">{LANGUAGE_LABEL.en}</Text>
+      </Picker>
       <Text font="caption" foregroundStyle={C.quiet}>Eins von beidem reicht. Mit beidem wird die Suche genauer.</Text>
     </Card>
-    <PrimaryButton title="Suchen" systemImage="magnifyingglass" disabled={busy || !canSearch(query)} action={run} />
+    <PrimaryButton title="Suchen" systemImage="magnifyingglass" disabled={busy || !canSearch(query)} action={() => run()} />
     {busy
       ? <ProgressView
         title="Bücher werden gesucht …"
@@ -133,7 +149,7 @@ function WorkCard({ work, onPick }: { work: Work; onPick: (edition: Edition) => 
 
 function EditionRow({ edition, owned, onPick }: { edition: Edition; owned: boolean; onPick: () => void }) {
   const { isbn, binding, thumbnail, info } = edition
-  const about = [info.year, binding].filter(Boolean).join(" · ")
+  const about = [info.year, binding, info.language ? LANGUAGE_LABEL[info.language] : ""].filter(Boolean).join(" · ")
   const details = [info.publisher, info.pages ? `${info.pages} Seiten` : ""].filter(Boolean).join(" · ")
   return <Button buttonStyle="plain" action={onPick}>
     <HStack spacing={14} contentShape="rect">

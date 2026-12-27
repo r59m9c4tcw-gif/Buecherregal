@@ -6,9 +6,10 @@ import type { VirtualNode } from "scripting"
 import { downloadCover, imageToTemporaryCover } from "../lib/covers"
 import { fromDay, isYear, toDay } from "../lib/dates"
 import { normalizeIsbn } from "../lib/isbn"
+import { LANGUAGES, LANGUAGE_LABEL } from "../lib/language"
 import { coverUrlsFor, lookupIsbn } from "../lib/lookup"
 import { STATUS_LABEL } from "../lib/types"
-import type { Book, BookStatus } from "../lib/types"
+import type { Book, BookStatus, Language } from "../lib/types"
 import { Card, Cover, Field, LinkButton, StarPicker, attempt, pageStyle } from "./parts"
 import { TagChooser } from "./tags"
 import { C } from "./theme"
@@ -92,6 +93,7 @@ export function BookEditor({ title, book, cover, notice, onCancel, onSave }: {
       title: current.title || info.title,
       subtitle: current.subtitle || (current.title ? "" : info.subtitle),
       authors: current.authors || info.authors,
+      language: current.language ?? info.language,
       publisher: current.publisher || info.publisher,
       description: current.description || info.description,
     })
@@ -156,6 +158,17 @@ export function BookEditor({ title, book, cover, notice, onCancel, onSave }: {
         <Card>
           <Field label="Titel" value={draft.title} onChanged={title => change({ title })} />
           <Field label="Autor:in" value={draft.authors} onChanged={authors => change({ authors })} />
+          <VStack alignment="leading" spacing={5}>
+            <Text font="caption" fontWeight="medium" foregroundStyle={C.quiet}>Sprache</Text>
+            <Picker
+              title="Sprache"
+              pickerStyle="segmented"
+              value={draft.language ?? ""}
+              onChanged={(language: string) => change({ language: language as Language })}
+            >
+              {LANGUAGES.map(language => <Text key={language} tag={language}>{LANGUAGE_LABEL[language]}</Text>)}
+            </Picker>
+          </VStack>
         </Card>
 
         <Card>

@@ -14,7 +14,7 @@ import { APP_VERSION } from "./version"
  *  4. eine Beispieldatei der neuen Version nach dev/test/daten legen
  * Vorhandene Schritte und Beispieldateien nie ändern: Es gibt noch Dateien in diesem Format.
  */
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 export type LibraryData = { books: Book[]; tags: Tag[] }
 
@@ -44,6 +44,15 @@ const MIGRATIONS: Record<number, (file: Raw) => Raw> = {
       isObject(book) ? { ...book, tagIds: idsFor(book.tags) } : book)
     return { ...file, books, tags: [...tags.values()] }
   },
+  // App 1.4: Bücher haben eine Sprache. Bei vorhandenen verrät sie meist die ISBN.
+  2: file => ({
+    ...file,
+    books: list(file.books).map(book => {
+      if (!isObject(book)) return book
+      const isbn = text(book.isbn)
+      return { ...book, language: /^9783/.test(isbn) ? "de" : /^978[01]/.test(isbn) ? "en" : null }
+    }),
+  }),
 }
 
 export class NewerVersionError extends Error {}
@@ -135,6 +144,7 @@ function cleanBook(raw: Raw, tagIds: Map<string, string>): Book | null {
     subtitle: text(raw.subtitle),
     authors: text(raw.authors),
     isbn: text(raw.isbn),
+    language: ["de", "en", "other"].includes(raw.language) ? raw.language : null,
     publisher: text(raw.publisher),
     year: wholeNumber(raw.year),
     pages: wholeNumber(raw.pages),

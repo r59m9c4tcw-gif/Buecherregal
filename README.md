@@ -19,6 +19,7 @@ Eine kleine, warme App für deine gelesenen Bücher. Sie läuft auf dem iPhone i
 - **Cover:** online laden, fotografieren oder aus deinen Fotos wählen. Bücher ohne Cover bekommen einen Leineneinband.
 - **Lesen festhalten:** Status, Beginn, Ende (genauer Tag oder nur das Jahr), halbe Sterne und Notizen.
 - **Tags als Listen:** Ein Buch kann in beliebig vielen Listen stehen. Im Regal lassen sich mehrere Tags zugleich filtern.
+- **Sprachen:** Jedes Buch weiß, ob du es auf Deutsch oder Englisch gelesen hast. Danach kannst du filtern, und beim Hinzufügen bekommst du einen Hinweis, wenn du von jemandem sonst in der anderen Sprache liest.
 - **Rückblick:** Bücher pro Jahr und Monat, Seiten, Durchschnitt und Lieblinge.
 - **Sicherung:** auf Knopfdruck oder täglich in iCloud Drive, dazu Wiederherstellen und Speichern als Datei.
 

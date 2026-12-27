@@ -4,7 +4,9 @@ import {
 import type { VirtualNode } from "scripting"
 import { downloadCover } from "../lib/covers"
 import { normalizeIsbn, readIsbn } from "../lib/isbn"
+import { LANGUAGE_LABEL, languageOfIsbn } from "../lib/language"
 import { coverUrlsFor, lookupIsbn, mergeInfo } from "../lib/lookup"
+import { lastLanguageFor } from "../lib/query"
 import { library } from "../lib/store"
 import { emptyBook } from "../lib/types"
 import type { Book, BookInfo } from "../lib/types"
@@ -63,13 +65,13 @@ export function AddFlow({ start, tagIds = [], onClose }: {
         return
       }
     }
-    const book = { ...newBook(), isbn }
+    const book = { ...newBook(), isbn, language: languageOfIsbn(isbn) }
     let cover: string | null = null
     let notice: string | undefined
     const result = await lookupIsbn(isbn)
     if (result.kind === "found") {
       const { coverUrls, ...info } = mergeInfo(known ? [result.info, known] : [result.info])
-      Object.assign(book, info)
+      Object.assign(book, info, { language: known?.language ?? info.language })
       cover = await downloadCover(coverUrls)
     } else if (known) {
       const { coverUrls, ...info } = known
@@ -81,6 +83,14 @@ export function AddFlow({ start, tagIds = [], onClose }: {
       cover = await downloadCover(coverUrlsFor(isbn))
     } else {
       notice = "Die Buchsuche ist gerade nicht erreichbar. Trag das Nötigste ein. Die Angaben zur ISBN kannst du später beim Bearbeiten nachladen."
+    }
+    const habit = lastLanguageFor(library.books, book.authors)
+    if (habit && book.language && habit.language !== book.language && habit.language !== "other") {
+      const now = book.language === "other" ? "in einer anderen Sprache" : `auf ${LANGUAGE_LABEL[book.language]}`
+      notice = [
+        `Von ${habit.name} hast du zuletzt auf ${LANGUAGE_LABEL[habit.language]} gelesen. Diese Ausgabe ist ${now}.`,
+        notice,
+      ].filter(Boolean).join(" ")
     }
     if (!closed.current) setStep({ name: "edit", book, cover, notice })
   }

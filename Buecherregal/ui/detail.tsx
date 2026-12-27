@@ -2,6 +2,7 @@ import {
   Button, FlowLayout, HStack, Image, Menu, ScrollView, Spacer, Text, VStack, modifiers, useRef, useState,
 } from "scripting"
 import { formatDay, toDay } from "../lib/dates"
+import { LANGUAGE_LABEL } from "../lib/language"
 import { formatNumber, withStatus } from "../lib/query"
 import { library, useLibrary } from "../lib/store"
 import { STATUS_LABEL } from "../lib/types"
@@ -172,6 +173,7 @@ function Description({ text }: { text: string }) {
 
 function Facts({ book }: { book: Book }) {
   const facts: [string, string][] = [
+    ["Sprache", book.language ? LANGUAGE_LABEL[book.language] : ""],
     ["Seiten", book.pages ? formatNumber(book.pages) : ""],
     ["Verlag", book.publisher],
     ["Erschienen", book.year ? String(book.year) : ""],
