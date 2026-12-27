@@ -1,0 +1,17 @@
+{
+  "name": "buecherregal-dev",
+  "private": true,
+  "description": "Prüfungen und Vorschau für das Bücherregal. Wird auf dem iPhone nicht gebraucht.",
+  "type": "module",
+  "scripts": {
+    "typen": "tsc -p tsconfig.json",
+    "test": "node test/run.mjs",
+    "vorschau": "node preview/run.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.0"
+  }
+}

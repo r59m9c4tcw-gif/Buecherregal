@@ -1,0 +1,40 @@
+:root { color-scheme: light dark; --serif: "Noto Serif", "Source Serif 4", Georgia, "DejaVu Serif", serif; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 17px/1.28 -apple-system, "Inter", "Noto Sans", "Liberation Sans", sans-serif; height: 100vh; overflow: hidden; }
+#root, .tabs, .tab, .nav, .page { height: 100%; }
+[hidden] { display: none !important; }
+.nav, .tabs { position: relative; }
+.page { position: absolute; inset: 0; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; padding: 10px 12px 4px; min-height: 52px; }
+header b { flex: 1; text-align: center; font-size: 16px; }
+.side { min-width: 84px; display: flex; gap: 6px; } .side:last-child { justify-content: flex-end; }
+.scroll { flex: 1; overflow: auto; }
+.tabs .tab > .nav > .page > .scroll { padding-bottom: 70px; }
+.v { display: flex; flex-direction: column; } .h { display: flex; flex-direction: row; } .lazy { width: 100%; }
+.z { display: grid; place-items: center; } .z > * { grid-area: 1/1; }
+.flow, .hscroll { display: flex; } .flow { flex-wrap: wrap; width: 100%; } .hscroll { overflow-x: auto; scrollbar-width: none; }
+.hscroll .h { width: max-content; }
+.m { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.fill { width: 100%; min-width: 0; }
+.h > .fill { flex: 1 1 0; }
+.h > :not(.fill) { flex-shrink: 0; } .h > .t, .h > .v { flex-shrink: 1; min-width: 0; }
+.sp { flex: 1 1 0; }
+.t { white-space: pre-wrap; overflow-wrap: anywhere; }
+.over { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.over > *, .over .m > .v { width: 100%; height: 100%; } .over > .m[style*="width: 1px"], .over > .m:has(> [style*="width: 1px"]) { width: auto; }
+.img { width: 100%; height: 100%; display: block; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; }
+.plain { display: flex; flex-direction: column; } .std { color: var(--tint); padding: 6px 8px; } .danger { color: #c0392b; }
+.sym { line-height: 1; display: inline-block; } .half { background: linear-gradient(90deg, currentColor 50%, transparent 50%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; -webkit-text-stroke: .6px; }
+input:not([type]), textarea { width: 100%; border: 0; background: none; outline: 0; font: inherit; color: inherit; resize: none; padding: 0; }
+.row { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+.menu { position: relative; } .pop { position: absolute; z-index: 9; right: 0; min-width: 210px; background: Canvas; color: CanvasText; border-radius: 14px; padding: 6px; box-shadow: 0 8px 30px #0004; display: flex; flex-direction: column; }
+.picker.segmented { display: flex; background: #8882; border-radius: 9px; padding: 2px; } .picker.segmented button { flex: 1; text-align: center; font-size: 13px; padding: 6px 2px; border-radius: 7px; } .picker.segmented [aria-checked=true] { background: Canvas; }
+.picker.inline { display: flex; flex-direction: column; border-bottom: 1px solid #8883; } .picker.inline button { padding: 7px 10px; } .picker.inline [aria-checked=true]::before { content: "✓ "; }
+.dim { position: fixed; inset: 0; background: #0005; z-index: 5; } .sheet { position: fixed; inset: 26px 0 0; z-index: 6; border-radius: 18px 18px 0 0; overflow: hidden; }
+nav { position: absolute; z-index: 1; bottom: 14px; left: 50%; translate: -50%; display: flex; background: color-mix(in srgb, Canvas 86%, transparent); border-radius: 40px; box-shadow: 0 4px 24px #0002; padding: 5px; }
+nav button { padding: 5px 22px; } nav [aria-current=true] { color: var(--tint); } .label { display: flex; flex-direction: column; align-items: center; font-size: 11px; } .label .sym { font-size: 21px; }
+.spin { width: 20px; height: 20px; border: 2px solid; border-right-color: transparent; border-radius: 50%; }
+.dialog { position: fixed; inset: 0; z-index: 20; background: #0006; display: grid; place-items: center; } .dialog > div { width: 280px; background: Canvas; border-radius: 20px; padding: 18px; display: grid; gap: 10px; }
+.hscroll > * { flex-shrink: 0; } .over .v { flex: 1; } .over .v.fill > .sp { flex: 1; }
+.hscroll .m { align-items: flex-start; }

@@ -1,0 +1,7 @@
+{
+  "name": "Bücherregal",
+  "version": "1.0.0",
+  "description": "Deine gelesenen Bücher mit Covern, Bewertungen und Listen. Lokal gespeichert und offline nutzbar.",
+  "icon": "books.vertical.fill",
+  "color": "brown"
+}
