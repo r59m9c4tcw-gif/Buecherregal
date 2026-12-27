@@ -16,6 +16,8 @@ Das **Datenformat** zählt getrennt. Jede Version liest alle älteren Formate un
 - Beim Hinzufügen kommt ein Hinweis, wenn du von jemandem zuletzt in einer anderen Sprache gelesen hast.
 - Die Suche nach Titel oder Autor:in kann sich auf Deutsch oder Englisch beschränken.
 
+[Stand dieser Version](https://github.com/r59m9c4tcw-gif/Buecherregal/tree/4aefb676b0d3612daa8f3301d4a858f94cddf9f7)
+
 ## 1.3.0 (27.12.2026), Datenformat 2
 
 - Neu: Bücher nach Titel oder Autor:in suchen. Du siehst die Ausgaben mit Cover, Jahr und Verlag, tippst auf deine, und die übrigen Angaben werden über die ISBN geladen.
