@@ -13,6 +13,8 @@ Das **Datenformat** zählt getrennt. Jede Version liest alle älteren Formate un
 - Neu: Bücher nach Titel oder Autor:in suchen. Du siehst die Ausgaben mit Cover, Jahr und Verlag, tippst auf deine, und die übrigen Angaben werden über die ISBN geladen.
 - Nach dem Speichern geht es zu den Treffern zurück, praktisch für mehrere Bücher derselben Autorin.
 
+[Stand dieser Version](https://github.com/r59m9c4tcw-gif/Buecherregal/tree/2396c079147b033eee20c34225bb6ef4273a6799)
+
 ## 1.2.0 (27.12.2026), Datenformat 2
 
 - Künftige Updates können deine Daten sicher umstellen. Vorher wird immer eine Kopie abgelegt.
