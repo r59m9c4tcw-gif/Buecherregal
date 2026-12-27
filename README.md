@@ -55,6 +55,6 @@ Die Vorschau liegt danach in `dev/preview/out/index.html`. Sie bildet iOS nur gr
 
 ## Versionen
 
-Was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md). Die Version auf deinem iPhone siehst du unten auf der Seite „Sicherung“. `main` ist immer die aktuelle Version. Jede Version hat außerdem eine Markierung, zum Beispiel `v1.2.0`.
+Was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md). Die Version auf deinem iPhone siehst du unten auf der Seite „Sicherung“. `main` ist immer die aktuelle Version. Zu jeder älteren Version führt im CHANGELOG ein Link.
 
 Bitte nicht auf eine ältere Version zurückgehen, wenn sich das Datenformat geändert hat: Die alte Version öffnet die neueren Daten nicht. Sie meldet das und verändert nichts.

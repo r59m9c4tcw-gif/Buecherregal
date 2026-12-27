@@ -19,4 +19,4 @@ Keine Pro-Funktionen verwenden (z. B. SQLite, AVCaptureSession, Home Screen UI).
 1. Nummer in `Buecherregal/script.json` und `lib/version.ts` erhöhen (Groß.Neu.Fehler)
 2. Eintrag in `CHANGELOG.md`
 3. In `dev/`: `npm run typen && npm test`, bei Änderungen an der Oberfläche auch `npm run vorschau`
-4. Committen, Tag `v<Version>` setzen, beides pushen
+4. Commit-Titel beginnt mit der Version, z. B. `1.3.0: …`. Den Link zum Stand der neuen Version ergänzt ein zweiter Commit im CHANGELOG (Tags lassen sich aus Cloud-Sitzungen nicht pushen)

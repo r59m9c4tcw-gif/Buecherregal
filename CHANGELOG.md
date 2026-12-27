@@ -15,16 +15,24 @@ Das **Datenformat** zählt getrennt. Jede Version liest alle älteren Formate un
 - Die Datei auf dem iPhone und die Sicherungen haben jetzt dasselbe Format. Alte Sicherungen bleiben lesbar.
 - Die Version steht jetzt unten auf der Seite „Sicherung“.
 
+[Stand dieser Version](https://github.com/r59m9c4tcw-gif/Buecherregal/tree/ff2132d8cec3770fc28a7e55514eeb4460a077c0)
+
 ## 1.1.0 (27.12.2026), Datenformat 1
 
 - Läuft ohne Scripting Pro: Daten in einer Datei statt in SQLite, ISBN per Foto statt Live-Scanner.
 - Der Home-Tab entfällt.
+
+[Stand dieser Version](https://github.com/r59m9c4tcw-gif/Buecherregal/tree/b99868acd78544cbfe59a2e4d5a7f81e94be8e28)
 
 ## 1.0.1 (27.12.2026)
 
 - Klappentexte der Deutschen Nationalbibliothek
 - Verlässlichere Buchsuche
 
+[Stand dieser Version](https://github.com/r59m9c4tcw-gif/Buecherregal/tree/acde7aaad801258d8faca15d1fd37f537b21234c)
+
 ## 1.0.0 (27.12.2026)
 
 - Erste Version
+
+[Stand dieser Version](https://github.com/r59m9c4tcw-gif/Buecherregal/tree/1e5ad6f7b0291cf90c69f984ff4129cc224c7227)
