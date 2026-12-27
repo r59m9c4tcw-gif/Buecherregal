@@ -21,7 +21,7 @@ type Layout = "grid" | "rows"
 const SORT_KEY = "sortierung"
 const LAYOUT_KEY = "ansicht"
 
-export function ShelfScreen({ onExit }: { onExit?: () => void }) {
+export function ShelfScreen({ onExit }: { onExit: () => void }) {
   const { books, tags, ready, error } = useLibrary()
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<BookStatus | null>(null)
@@ -67,7 +67,7 @@ export function ShelfScreen({ onExit }: { onExit?: () => void }) {
     content = <EmptyState
       systemImage="books.vertical"
       title="Hier ist noch Platz"
-      text="Scanne den Barcode auf der Rückseite eines Buchs. Titel, Autor:in und Cover kommen von allein dazu."
+      text="Fotografiere die ISBN auf der Rückseite eines Buchs. Titel, Autor:in und Cover kommen von allein dazu."
     >
       <PrimaryButton title="Erstes Buch scannen" systemImage="barcode.viewfinder" action={() => add("scan")} />
       <LinkButton title="Von Hand eintragen" action={() => add("manual")} />
@@ -95,13 +95,11 @@ export function ShelfScreen({ onExit }: { onExit?: () => void }) {
       navigationDestination={page.destination}
       sheet={[addSheet.sheet, settings.sheet]}
       toolbar={{
-        topBarLeading: onExit
-          ? <Button title="Schließen" systemImage="xmark" action={onExit} />
-          : undefined,
+        topBarLeading: <Button title="Schließen" systemImage="xmark" action={onExit} />,
         topBarTrailing: [
           <Button title="Sicherung" systemImage="icloud" action={settings.open} />,
           <Menu title="Buch hinzufügen" systemImage="plus">
-            <Button title="Barcode scannen" systemImage="barcode.viewfinder" action={() => add("scan")} />
+            <Button title="ISBN scannen" systemImage="barcode.viewfinder" action={() => add("scan")} />
             <Button title="ISBN eingeben" systemImage="keyboard" action={() => add("type")} />
             <Button title="Von Hand eintragen" systemImage="pencil" action={() => add("manual")} />
           </Menu>,

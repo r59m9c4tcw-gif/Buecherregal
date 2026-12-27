@@ -22,7 +22,7 @@ await build({
   plugins: [{
     name: "speicher",
     setup(b) {
-      b.onResolve({ filter: /^\.\/database$/ }, () => ({ path: path.join(here, "memory_database.ts") }))
+      b.onResolve({ filter: /^\.\/storage$/ }, () => ({ path: path.join(here, "memory_storage.ts") }))
     },
   }],
 })

@@ -1,7 +1,7 @@
 import { Path } from "scripting"
 
 /**
- * Cover liegen als JPEG neben der Datenbank im privaten App-Ordner,
+ * Cover liegen als JPEG neben der Bücherdatei im privaten App-Ordner,
  * also offline und unabhängig vom Skript (ein Update löscht sie nicht).
  */
 export const dataDirectory = () =>

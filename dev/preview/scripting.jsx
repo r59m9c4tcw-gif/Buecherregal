@@ -138,7 +138,7 @@ export const Text = p => {
 const SYMBOLS = {
   "star.fill": "★", star: "☆", "star.leadinghalf.filled": "★", plus: "＋", xmark: "✕", ellipsis: "⋯", "chevron.right": "›", "chevron.down": "⌄",
   magnifyingglass: "⌕", "xmark.circle.fill": "⊗", tag: "#", "checkmark.circle.fill": "●", circle: "○", icloud: "☁", "icloud.and.arrow.up": "☁",
-  "books.vertical": "▥", "square.stack": "❐", "sun.max": "☀", "barcode.viewfinder": "▦", pencil: "✎", "arrow.up.arrow.down": "⇅", trash: "🗑", keyboard: "⌨",
+  "books.vertical": "▥", "square.stack": "❐", "sun.max": "☀", "barcode.viewfinder": "▦", "text.viewfinder": "▤", pencil: "✎", "arrow.up.arrow.down": "⇅", trash: "🗑", keyboard: "⌨",
   folder: "🗀", "clock.arrow.circlepath": "↺", "square.and.arrow.down": "⤓", "arrow.down.circle": "⤓", camera: "◉", photo: "▣", book: "▯", "book.closed": "▮",
   "exclamationmark.triangle": "⚠",
 }
@@ -203,7 +203,6 @@ export const TextField = p => {
     : <input {...props} onKeyDown={event => event.key === "Enter" && p.onSubmit?.()} />, p)
 }
 export const ProgressView = p => wrap(<div className="v" style={{ alignItems: "center", gap: 6, color: color(p.foregroundStyle) }}><span className="spin" />{p.title ? <span>{p.title}</span> : null}</div>, p)
-export const CaptureVideoPreviewView = p => wrap(<div data-fill="1" style={{ height: "100%", background: "linear-gradient(135deg,#6b5b4c,#2e2620)" }} />, p)
 
 const Bar = createContext(null)
 
@@ -242,4 +241,4 @@ export const TabView = p => <div className="tabs" style={{ "--tint": color(p.tin
 
 export const Path = { join: (...parts) => parts.join("/").replace(/\/+/g, "/"), basename: file => file.split("/").pop() }
 export const Navigation = { useDismiss: () => () => {} }
-export const Script = { exit() {}, onHomeTabEvent: () => () => {} }
+export const Script = { exit() {} }

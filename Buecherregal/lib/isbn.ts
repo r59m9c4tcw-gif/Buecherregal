@@ -31,3 +31,47 @@ export function normalizeIsbn(input: string): string | null {
   }
   return null
 }
+
+/** Was die Texterkennung in Ziffernfolgen gern verwechselt */
+const LOOKALIKES: Record<string, string> = { O: "0", o: "0", D: "0", I: "1", l: "1", "|": "1", Z: "2", S: "5", s: "5", B: "8" }
+
+const fixDigits = (text: string) => text.replace(/[OoDIl|ZSsB]/g, char => LOOKALIKES[char])
+
+/**
+ * Sucht eine ISBN in erkanntem Text, zum Beispiel "ISBN 978-3-551-55167-2"
+ * oder die Ziffern unter dem Barcode "9 783551 551672".
+ * Die Prüfziffer sortiert falsch gelesene Nummern aus.
+ */
+export function findIsbn(text: string): string | null {
+  // Zwischen zwei Ziffern dürfen Leerzeichen, Zeilenumbrüche und Striche stehen.
+  const gap = "[\\s.\\-\u2010-\u2015]{0,3}"
+  const thirteen = new RegExp(`(?=(9${gap}7${gap}[89](?:${gap}\\d){10}))`, "g")
+  for (const candidate of [text, fixDigits(text)]) {
+    for (const [, digits] of candidate.matchAll(thirteen)) {
+      const isbn = normalizeIsbn(digits)
+      if (isbn) return isbn
+    }
+  }
+  // Ältere Bücher: zehnstellig, nur mit "ISBN" davor (sonst wäre es oft eine Telefonnummer).
+  const ten = new RegExp(`ISBN(?:${gap}10)?[:\\s]*(\\d(?:${gap}\\d){8}${gap}[\\dXx])`, "gi")
+  for (const [, digits] of text.matchAll(ten)) {
+    const isbn = normalizeIsbn(digits)
+    if (isbn) return isbn
+  }
+  return null
+}
+
+/** Liest die ISBN aus einem Foto. Das passiert auf dem Gerät und geht auch offline. */
+export async function readIsbn(image: UIImage): Promise<string | null> {
+  const { text, candidates } = await Vision.recognizeText(image, {
+    recognitionLevel: "accurate",
+    usesLanguageCorrection: false,
+    // Die Nummer ist auf einem Foto der ganzen Rückseite ziemlich klein.
+    minimumTextHeight: 0.004,
+  })
+  for (const { content } of candidates) {
+    const isbn = findIsbn(content)
+    if (isbn) return isbn
+  }
+  return findIsbn(text)
+}

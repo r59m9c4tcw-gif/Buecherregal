@@ -6,8 +6,7 @@ import { ReviewScreen } from "./review"
 import { ShelfScreen } from "./shelf"
 import { C } from "./theme"
 
-/** onExit fehlt, wenn die App als Home-Tab von Scripting läuft. */
-export function App({ onExit }: { onExit?: () => void }) {
+export function App({ onExit }: { onExit: () => void }) {
   const [tab, setTab] = useState(0)
 
   useEffect(() => {

@@ -50,9 +50,9 @@ Object.assign(globalThis, {
     confirm: async o => !!(await ask(`<b>${o.title}</b><span>${o.message}</span><button value="">${o.cancelLabel}</button><button value="ok">${o.confirmLabel}</button>`)),
     prompt: o => ask(`<b>${o.title}</b><span>${o.message ?? ""}</span><input value="${o.defaultValue ?? ""}"><button value="">${o.cancelLabel}</button><button value="ok">${o.confirmLabel}</button>`),
   },
-  AVCaptureDevice: { default: () => ({}) }, AVCaptureDeviceInput: class {},
-  AVCaptureMetadataOutput: class { setMetadataObjectsListener(listener) { globalThis.scan = code => listener([{ type: "ean13", stringValue: code }]) } },
-  AVCaptureSession: class { configure(run) { run() } canAddInput() { return true } canAddOutput() { return true } addInput() {} addOutput() {} async startRunning() {} async stopRunning() {} dispose() {} },
+  // window.isbnText simuliert, was die Texterkennung auf dem Foto liest.
+  Photos: { takePhoto: async () => ({}), pickPhotos: async () => [{}] },
+  Vision: { recognizeText: async () => ({ text: globalThis.isbnText ?? "", candidates: [] }) },
   fetch: async () => { throw new Error("offline") },
 })
 

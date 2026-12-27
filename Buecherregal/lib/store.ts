@@ -1,12 +1,13 @@
 import { useEffect, useState } from "scripting"
-import * as database from "./database"
+import * as storage from "./storage"
+import type { LibraryData } from "./storage"
 import { coverPath, prepareDirectories, removeQuietly, storeCover } from "./covers"
 import { fold } from "./query"
 import type { Book, Tag } from "./types"
 
 /**
  * Hält alle Bücher im Speicher (das bleibt auch bei Tausenden klein) und
- * schreibt jede Änderung zuerst in die Datenbank, dann in die Oberfläche.
+ * schreibt jede Änderung zuerst in die Datei, dann in die Oberfläche.
  */
 class Library {
   books: Book[] = []
@@ -31,15 +32,23 @@ class Library {
   async load(): Promise<void> {
     try {
       await prepareDirectories()
-      const { books, tags } = await database.loadAll()
-      this.books = books
-      this.tags = sortTags(tags)
-      this.ready = true
-      this.error = null
+      this.show(await storage.loadAll())
     } catch (error) {
       this.error = String(error instanceof Error ? error.message : error)
+      this.changed()
     }
+  }
+
+  private show({ books, tags }: LibraryData) {
+    this.books = books
+    this.tags = sortTags(tags)
+    this.ready = true
+    this.error = null
     this.changed()
+  }
+
+  private async commit(change: (data: LibraryData) => LibraryData): Promise<void> {
+    this.show(await storage.update(change))
   }
 
   book(id: string | null): Book | undefined {
@@ -60,15 +69,16 @@ class Library {
       updatedAt: Date.now(),
     }
     try {
-      await database.writeBooks([saved])
+      await this.commit(({ books, tags }) => ({
+        tags,
+        books: books.some(item => item.id === saved.id)
+          ? books.map(item => (item.id === saved.id ? saved : item))
+          : [...books, saved],
+      }))
     } catch (error) {
       if (stored) await removeQuietly(coverPath(stored))
       throw error
     }
-    this.books = previous
-      ? this.books.map(item => (item.id === saved.id ? saved : item))
-      : [...this.books, saved]
-    this.changed()
     if (previous?.cover && previous.cover !== saved.cover) {
       await removeQuietly(coverPath(previous.cover))
     }
@@ -78,9 +88,7 @@ class Library {
   async remove(id: string): Promise<void> {
     const book = this.book(id)
     if (!book) return
-    await database.deleteBook(id)
-    this.books = this.books.filter(item => item.id !== id)
-    this.changed()
+    await this.commit(({ books, tags }) => ({ tags, books: books.filter(item => item.id !== id) }))
     if (book.cover) await removeQuietly(coverPath(book.cover))
   }
 
@@ -95,58 +103,52 @@ class Library {
     const existing = this.findTag(name)
     if (existing) return existing
     const tag = { id: UUID.string(), name: name.trim() }
-    await database.writeTag(tag)
-    this.tags = sortTags([...this.tags, tag])
-    this.changed()
+    await this.commit(({ books, tags }) => ({ books, tags: [...tags, tag] }))
     return tag
   }
 
   async renameTag(id: string, name: string): Promise<void> {
     const other = this.findTag(name)
     if (other && other.id !== id) throw new Error(`„${other.name}“ gibt es schon.`)
-    const tag = { id, name: name.trim() }
-    await database.writeTag(tag)
-    this.tags = sortTags(this.tags.map(item => (item.id === id ? tag : item)))
-    this.changed()
+    await this.commit(({ books, tags }) => ({
+      books,
+      tags: tags.map(tag => (tag.id === id ? { id, name: name.trim() } : tag)),
+    }))
   }
 
   /** Entfernt nur den Tag. Die Bücher bleiben. */
   async removeTag(id: string): Promise<void> {
-    await database.deleteTag(id)
-    this.tags = this.tags.filter(tag => tag.id !== id)
-    this.books = this.books.map(book =>
-      book.tagIds.includes(id)
-        ? { ...book, tagIds: book.tagIds.filter(tagId => tagId !== id) }
-        : book)
-    this.changed()
+    await this.commit(({ books, tags }) => ({
+      tags: tags.filter(tag => tag.id !== id),
+      books: books.map(book =>
+        book.tagIds.includes(id)
+          ? { ...book, tagIds: book.tagIds.filter(tagId => tagId !== id) }
+          : book),
+    }))
   }
 
   /** Legt fest, welche Bücher in einer Liste stehen. */
   async setTagMembers(tagId: string, bookIds: Set<string>): Promise<void> {
     const now = Date.now()
-    const updated = this.books
-      .filter(book => book.tagIds.includes(tagId) !== bookIds.has(book.id))
-      .map(book => ({
-        ...book,
-        tagIds: bookIds.has(book.id)
-          ? [...book.tagIds, tagId]
-          : book.tagIds.filter(id => id !== tagId),
-        updatedAt: now,
-      }))
-    if (!updated.length) return
-    await database.writeBooks(updated)
-    const byId = new Map(updated.map(book => [book.id, book]))
-    this.books = this.books.map(book => byId.get(book.id) ?? book)
-    this.changed()
+    await this.commit(({ books, tags }) => ({
+      tags,
+      books: books.map(book => {
+        const member = bookIds.has(book.id)
+        if (book.tagIds.includes(tagId) === member) return book
+        return {
+          ...book,
+          tagIds: member ? [...book.tagIds, tagId] : book.tagIds.filter(id => id !== tagId),
+          updatedAt: now,
+        }
+      }),
+    }))
   }
 
   /** Für die Wiederherstellung einer Sicherung. */
   async replace(books: Book[], tags: Tag[]): Promise<void> {
     const oldCovers = this.books.map(book => book.cover)
-    await database.replaceAll(books, tags)
-    this.books = books
-    this.tags = sortTags(tags)
-    this.changed()
+    await storage.replaceAll({ books, tags })
+    this.show({ books, tags })
     for (const cover of oldCovers) {
       if (cover) await removeQuietly(coverPath(cover))
     }

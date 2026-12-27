@@ -1,10 +1,9 @@
-// Nachbau der globalen Scripting-Objekte für Node: echte Dateien, echtes SQLite, echte ZIPs.
+// Nachbau der globalen Scripting-Objekte für Node: echte Dateien und echte ZIPs.
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { DatabaseSync } from "node:sqlite"
 
 export const root = fs.mkdtempSync(path.join(os.tmpdir(), "buecherregal-"))
 const folder = name => {
@@ -13,7 +12,7 @@ const folder = name => {
   return dir
 }
 
-export const state = { iCloud: true, storage: new Map(), fetch: async () => { throw new Error("offline") } }
+export const state = { iCloud: true, storage: new Map(), recognized: { text: "", candidates: [] }, fetch: async () => { throw new Error("offline") } }
 
 const dirs = {
   group: folder("group"),
@@ -78,6 +77,10 @@ export const globals = {
     readDirectory: async dir => fs.readdirSync(dir),
     copyFile: async (from, to) => fs.cpSync(from, to, { errorOnExist: true, force: false }),
     remove: async file => fs.rmSync(file, { recursive: true }),
+    rename: async (from, to) => {
+      if (fs.existsSync(to)) throw new Error("Ziel existiert schon")
+      fs.renameSync(from, to)
+    },
     readAsString: async file => fs.readFileSync(file, "utf8"),
     readAsData: async file => new MockData(fs.readFileSync(file)),
     writeAsString: async (file, text) => fs.writeFileSync(file, text),
@@ -90,32 +93,7 @@ export const globals = {
       void execFileSync("python3", ["-c",
         "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", source, target]),
   },
-  SQLite: {
-    open(file, options) {
-      const db = new DatabaseSync(file, { enableForeignKeyConstraints: !!options.foreignKeysEnabled })
-      const run = (sql, args = []) => db.prepare(sql).run(...args)
-      const all = (sql, args = []) => db.prepare(sql).all(...args).map(row => ({ ...row }))
-      return {
-        execute: async (sql, args) => void run(sql, args),
-        fetchAll: async (sql, args) => all(sql, args),
-        fetchOne: async (sql, args) => {
-          const row = all(sql, args)[0]
-          if (!row) throw new Error("Keine Zeile gefunden")
-          return row
-        },
-        transaction: async steps => {
-          db.exec("BEGIN")
-          try {
-            steps.forEach(step => run(step.sql, step.args))
-            db.exec("COMMIT")
-          } catch (error) {
-            db.exec("ROLLBACK")
-            throw error
-          }
-        },
-      }
-    },
-  },
+  Vision: { recognizeText: async () => state.recognized },
 }
 
 export function install() {

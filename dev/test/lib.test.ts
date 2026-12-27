@@ -7,8 +7,8 @@ import { install, response, root, state } from "../mock/runtime.mjs"
 import * as backup from "../../Buecherregal/lib/backup"
 import { coverPath, coversDirectory, downloadCover, temporaryPath } from "../../Buecherregal/lib/covers"
 import { fileStamp, formatDay, fromDay, isDay, toDay } from "../../Buecherregal/lib/dates"
-import { loadAll } from "../../Buecherregal/lib/database"
-import { normalizeIsbn } from "../../Buecherregal/lib/isbn"
+import { loadAll } from "../../Buecherregal/lib/storage"
+import { findIsbn, normalizeIsbn, readIsbn } from "../../Buecherregal/lib/isbn"
 import { lookupIsbn, parseBlurb, parseDnb, parseGoogle, parseOpenLibrary } from "../../Buecherregal/lib/lookup"
 import { filterBooks, formatNumber, nextRating, reviewYear, reviewYears, withStatus } from "../../Buecherregal/lib/query"
 import { library } from "../../Buecherregal/lib/store"
@@ -41,6 +41,23 @@ test("ISBN: Schreibweisen, Prüfziffer, ISBN-10", () => {
   assert.equal(normalizeIsbn("9783551551673"), null)
   assert.equal(normalizeIsbn("4006381333931"), null, "normaler Produkt-Barcode")
   assert.equal(normalizeIsbn(""), null)
+})
+
+test("ISBN aus erkanntem Text lesen", async () => {
+  const isbn = "9783551551672"
+  assert.equal(findIsbn("Roman\nISBN 978-3-551-55167-2\n€ 26,00 [D]"), isbn)
+  assert.equal(findIsbn("9 783551 551672"), isbn, "Ziffern unter dem Barcode")
+  assert.equal(findIsbn("9\n783551\n551672\n01299"), isbn, "in Blöcke zerlegt, mit Preiscode")
+  assert.equal(findIsbn("ISBN 978–3–551–55167–2"), isbn, "lange Striche")
+  assert.equal(findIsbn("ISBN 978-3-S5I-55l67-2"), isbn, "verwechselte Zeichen")
+  assert.equal(findIsbn("ISBN 3-551-55167-7"), isbn, "zehnstellig")
+  assert.equal(findIsbn("ISBN 978-3-551-55167-3"), null, "falsche Prüfziffer")
+  assert.equal(findIsbn("Tel. 3-551-55167-7, 4006381333931, € 12,99"), null)
+  assert.equal(findIsbn("978-3-551-55167-3 und 978-3-551-55167-2"), isbn, "die gültige von zweien")
+  state.recognized = { text: "a\n9 783551 551672", candidates: [{ content: "a" }, { content: "9 783551 551672" }] }
+  assert.equal(await readIsbn({}), isbn)
+  state.recognized = { text: "nichts", candidates: [] }
+  assert.equal(await readIsbn({}), null)
 })
 
 test("Datum: Hin und zurück, Anzeige, ungültige Werte", () => {
@@ -231,6 +248,65 @@ test("Regal: speichern, Cover tauschen, Tags, löschen, neu laden", async () => 
   await library.load()
   assert.deepEqual(library.books.map(b => [b.title, b.tagIds]), [["Zwei", []]])
   assert.equal(fs.readdirSync(coversDirectory()).length, 0)
+})
+
+test("Datei: Abbruch, Beschädigung, doppelt geöffnet", async () => {
+  const folder = path.join(root, "group", "Buecherregal")
+  const files = () => fs.readdirSync(folder).filter(f => /^buecher-/.test(f)).sort()
+  const number = name => Number(name.slice(8, 16))
+  const put = (n, content) => fs.writeFileSync(path.join(folder, `buecher-${String(n).padStart(8, "0")}.json`), content)
+  const titles = async () => (await loadAll()).books.map(b => b.title).sort()
+  assert.equal(files().length, 2, "aktueller Stand und eine Reserve")
+
+  // Schreiben bricht ab: nichts geht verloren, auch nicht in der Anzeige.
+  const { rename, writeAsString } = FileManager
+  for (const broken of ["rename", "writeAsString"]) {
+    FileManager[broken] = async () => { throw new Error("kein Platz") }
+    await assert.rejects(library.save(book({ title: "Verloren" })), /kein Platz/)
+    Object.assign(FileManager, { rename, writeAsString })
+    assert.deepEqual(library.books.map(b => b.title), ["Zwei"])
+    assert.deepEqual(await titles(), ["Zwei"])
+  }
+
+  // Neueste Datei kaputt: die Reserve springt ein, danach geht es normal weiter.
+  const newest = number(files().at(-1))
+  put(newest + 1, '{"version":1,"boo')
+  assert.deepEqual(await titles(), ["Zwei"])
+  await library.save(book({ title: "Drei" }))
+  assert.deepEqual(await titles(), ["Drei", "Zwei"])
+  assert.equal(number(files().at(-1)), newest + 2)
+
+  // Ein zweites Fenster hat inzwischen gespeichert: sein Buch bleibt erhalten.
+  const elsewhere = await loadAll()
+  put(newest + 3, JSON.stringify({ version: 1, tags: elsewhere.tags, books: [...elsewhere.books, book({ title: "Vom anderen Fenster" })] }))
+  await library.save(book({ title: "Vier" }))
+  assert.deepEqual(await titles(), ["Drei", "Vier", "Vom anderen Fenster", "Zwei"])
+
+  // Viele Änderungen gleichzeitig: keine überholt die andere.
+  await Promise.all(Array.from({ length: 20 }, (_, i) => library.save(book({ title: `Gleichzeitig ${i}` }))))
+  assert.equal((await titles()).length, 24)
+  assert.equal(files().length, 2)
+
+  // Neuere Version und Totalschaden: melden, nichts überschreiben.
+  const good = files()
+  const last = number(good.at(-1))
+  put(last + 1, JSON.stringify({ version: 99, books: [], tags: [] }))
+  await library.load()
+  assert.match(library.error, /neueren Version/)
+  await assert.rejects(library.save(book()), /neueren Version/)
+  fs.rmSync(path.join(folder, `buecher-${String(last + 1).padStart(8, "0")}.json`))
+  const saved = good.map(f => [f, fs.readFileSync(path.join(folder, f))])
+  put(last + 1, "")
+  good.forEach(f => fs.writeFileSync(path.join(folder, f), "kaputt"))
+  await library.load()
+  assert.match(library.error, /beschädigt/)
+  fs.rmSync(path.join(folder, `buecher-${String(last + 1).padStart(8, "0")}.json`))
+  saved.forEach(([f, content]) => fs.writeFileSync(path.join(folder, f), content))
+  put(last + 1, saved.at(-1)[1])
+  await library.load()
+  assert.equal(library.error, null)
+  for (const b of library.books.filter(b => b.title !== "Zwei")) await library.remove(b.id)
+  assert.deepEqual(await titles(), ["Zwei"])
 })
 
 const iCloudFolder = () => path.join(root, "icloud", "Bücherregal Sicherungen")

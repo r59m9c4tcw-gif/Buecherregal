@@ -1,6 +1,6 @@
 # Bücherregal
 
-Eine kleine, warme App für deine gelesenen Bücher. Sie läuft auf dem iPhone in der App „Scripting“, speichert alles auf dem Gerät und funktioniert auch offline.
+Eine kleine, warme App für deine gelesenen Bücher. Sie läuft auf dem iPhone in der App „Scripting“, speichert alles auf dem Gerät und funktioniert auch offline. Scripting Pro ist nicht nötig.
 
 ## Auf dem iPhone installieren
 
@@ -11,11 +11,10 @@ Eine kleine, warme App für deine gelesenen Bücher. Sie läuft auf dem iPhone i
    ```
 
 2. Starte „Bücherregal“. Beim ersten Scannen fragt iOS nach der Kamera.
-3. Wenn du magst: Schalte in Scripting unter Settings „Show Home Tab“ ein und wähle im neuen Tab das Bücherregal aus. Dann ist es immer nur einen Fingertipp entfernt.
 
 ## Was es kann
 
-- **Scannen:** Der Barcode auf der Rückseite reicht. Titel, Autor:in, Verlag, Seitenzahl und Cover werden geladen. Du kannst die ISBN auch eintippen oder alles von Hand eintragen.
+- **Scannen:** Fotografiere die ISBN auf der Rückseite, der Text wird direkt auf dem iPhone erkannt. Titel, Autor:in, Verlag, Seitenzahl, Klappentext und Cover werden geladen. Du kannst die ISBN auch eintippen oder alles von Hand eintragen.
 - **Cover:** online laden, fotografieren oder aus deinen Fotos wählen. Bücher ohne Cover bekommen einen Leineneinband.
 - **Lesen festhalten:** Status, Beginn, Ende (genauer Tag oder nur das Jahr), halbe Sterne und Notizen.
 - **Tags als Listen:** Ein Buch kann in beliebig vielen Listen stehen. Im Regal lassen sich mehrere Tags zugleich filtern.
@@ -24,7 +23,7 @@ Eine kleine, warme App für deine gelesenen Bücher. Sie läuft auf dem iPhone i
 
 ## Wo deine Daten liegen
 
-Datenbank und Cover liegen im privaten Ordner von Scripting auf dem iPhone, getrennt vom Skript. Ein Update des Skripts lässt sie also in Ruhe. Löschst du die App Scripting, sind sie weg. **Schalte deshalb die Sicherung in iCloud ein.**
+Eine JSON-Datei mit allen Büchern und die Cover liegen im privaten Ordner von Scripting auf dem iPhone, getrennt vom Skript. Ein Update des Skripts lässt sie also in Ruhe. Löschst du die App Scripting, sind sie weg. **Schalte deshalb die Sicherung in iCloud ein.**
 
 Eine Sicherung ist eine ZIP-Datei mit `buecher.json` und dem Ordner `Cover`.
 
@@ -47,4 +46,6 @@ npm run vorschau
 ```
 
 Die Vorschau liegt danach in `dev/preview/out/index.html`. Sie bildet iOS nur grob nach.
+`dev/types/scripting.d.ts` enthält nur Funktionen, die ohne Scripting Pro gehen. Steht dort etwas nicht, erst in der Doku nachsehen, ob es Pro ist.
+
 Damit ein iPhone das Update bekommt, muss die `version` in `Buecherregal/script.json` steigen.

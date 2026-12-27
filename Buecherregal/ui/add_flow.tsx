@@ -3,26 +3,25 @@ import {
 } from "scripting"
 import type { VirtualNode } from "scripting"
 import { downloadCover } from "../lib/covers"
-import { normalizeIsbn } from "../lib/isbn"
+import { normalizeIsbn, readIsbn } from "../lib/isbn"
 import { coverUrlsFor, lookupIsbn } from "../lib/lookup"
 import { library } from "../lib/store"
 import { emptyBook } from "../lib/types"
 import type { Book } from "../lib/types"
 import { BookEditor } from "./editor"
-import { Card, Cover, LinkButton, PrimaryButton } from "./parts"
-import { Scanner } from "./scanner"
+import { Card, Cover, EmptyState, LinkButton, PrimaryButton, attempt } from "./parts"
 import { C } from "./theme"
 
 export type AddStart = "scan" | "type" | "manual"
 
 type Step =
-  | { name: "scan" }
+  | { name: "scan"; failed?: boolean }
   | { name: "type" }
-  | { name: "search" }
+  | { name: "wait"; text: string }
   | { name: "edit"; book: Book; cover: string | null; notice?: string }
   | { name: "done"; book: Book }
 
-/** Ein Buch hinzufügen: scannen oder ISBN tippen → suchen → prüfen → speichern */
+/** Ein Buch hinzufügen: ISBN fotografieren oder tippen → suchen → prüfen → speichern */
 export function AddFlow({ start, tagIds = [], onClose }: {
   start: AddStart
   tagIds?: string[]
@@ -39,7 +38,7 @@ export function AddFlow({ start, tagIds = [], onClose }: {
   }
 
   const search = async (isbn: string) => {
-    setStep({ name: "search" })
+    setStep({ name: "wait", text: "Das Buch wird gesucht …" })
     const existing = library.books.find(book => book.isbn === isbn)
     if (existing) {
       const again = await Dialog.confirm({
@@ -70,20 +69,53 @@ export function AddFlow({ start, tagIds = [], onClose }: {
     if (!closed.current) setStep({ name: "edit", book, cover, notice })
   }
 
+  const scan = (pick: () => Promise<UIImage | null | undefined>) => attempt(async () => {
+    const image = await pick()
+    if (!image) return
+    setStep({ name: "wait", text: "Die ISBN wird gelesen …" })
+    let isbn: string | null = null
+    try {
+      isbn = await readIsbn(image)
+    } catch (error) {
+      console.log(`Texterkennung: ${error}`)
+    }
+    if (closed.current) return
+    if (isbn) await search(isbn)
+    else setStep({ name: "scan", failed: true })
+  })
+  const takePhoto = () => scan(() => Photos.takePhoto())
+
   switch (step.name) {
     case "scan":
-      return <Frame title="Barcode scannen" onClose={close}>
-        <Scanner onFound={search} />
-        <LinkButton title="ISBN lieber eintippen" systemImage="keyboard" action={() => setStep({ name: "type" })} />
+      return <Frame title="ISBN scannen" onClose={close}>
+        <EmptyState
+          systemImage={step.failed ? "text.viewfinder" : "barcode.viewfinder"}
+          title={step.failed ? "Keine ISBN erkannt" : "Fotografiere die ISBN"}
+          text={step.failed
+            ? "Geh näher heran, bis die Nummer scharf ist und möglichst gerade im Bild steht."
+            : "Sie steht meist hinten beim Barcode und beginnt mit 978 oder 979. Nur die Ziffern müssen gut lesbar sein."}
+        >
+          <PrimaryButton
+            title={step.failed ? "Noch einmal fotografieren" : "Kamera öffnen"}
+            systemImage="camera"
+            action={takePhoto}
+          />
+          <LinkButton
+            title="Foto auswählen"
+            systemImage="photo"
+            action={() => scan(async () => (await Photos.pickPhotos(1))[0])}
+          />
+          <LinkButton title="ISBN eintippen" systemImage="keyboard" action={() => setStep({ name: "type" })} />
+        </EmptyState>
       </Frame>
     case "type":
       return <Frame title="ISBN eingeben" onClose={close}>
         <IsbnInput onFound={search} />
       </Frame>
-    case "search":
+    case "wait":
       return <Frame title="Einen Moment" onClose={close}>
         <ProgressView
-          title="Das Buch wird gesucht …"
+          title={step.text}
           progressViewStyle="circular"
           tint={C.accent}
           foregroundStyle={C.quiet}
@@ -115,7 +147,7 @@ export function AddFlow({ start, tagIds = [], onClose }: {
             multilineTextAlignment="center"
             foregroundStyle={C.ink}
           >{`„${step.book.title}“ steht jetzt im Regal`}</Text>
-          <PrimaryButton title="Nächstes Buch scannen" systemImage="barcode.viewfinder" action={() => setStep({ name: "scan" })} />
+          <PrimaryButton title="Nächstes Buch scannen" systemImage="camera" action={takePhoto} />
           <LinkButton title="Fertig" action={close} />
         </VStack>
       </Frame>

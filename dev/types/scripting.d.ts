@@ -2,6 +2,9 @@
  * Eigene, knappe Typen für den Teil der Scripting-API, den das Bücherregal benutzt.
  * Nach der offiziellen Dokumentation geschrieben, nur zum Prüfen am Computer.
  * In der Scripting-App gelten deren eigene Typen.
+ *
+ * Hier steht absichtlich nur, was ohne Scripting Pro geht. In der Doku sind Pro-Funktionen
+ * in doc.json mit "pro": true markiert, zum Beispiel SQLite und AVCaptureSession.
  */
 
 type Awaitable<T> = T | Promise<T>
@@ -35,30 +38,13 @@ declare const FileManager: {
   exists(path: string): Promise<boolean>
   copyFile(from: string, to: string): Promise<void>
   remove(path: string): Promise<void>
+  rename(from: string, to: string): Promise<void>
   readAsString(path: string): Promise<string>
   readAsData(path: string): Promise<Data>
   writeAsString(path: string, content: string): Promise<void>
   writeAsData(path: string, data: Data): Promise<void>
   zip(source: string, destination: string, shouldKeepParent?: boolean): Promise<void>
   unzip(source: string, destination: string): Promise<void>
-}
-
-type SqlValue = string | number | boolean | Data | Date | null
-type TransactionStep = { sql: string; args?: SqlValue[] }
-
-interface Database {
-  execute(sql: string, args?: SqlValue[]): Promise<void>
-  fetchAll<T>(sql: string, args?: SqlValue[]): Promise<T[]>
-  fetchOne<T>(sql: string, args?: SqlValue[]): Promise<T>
-  transaction(steps: TransactionStep[]): Promise<void>
-}
-
-declare const SQLite: {
-  open(path: string, options?: {
-    foreignKeysEnabled?: boolean
-    journalMode?: "wal" | "default"
-    busyMode?: number
-  }): Database
 }
 
 declare const Storage: {
@@ -96,6 +82,15 @@ declare const Photos: {
   pickPhotos(count: number): Promise<UIImage[]>
 }
 
+declare const Vision: {
+  recognizeText(image: UIImage, options?: {
+    recognitionLevel?: "accurate" | "fast"
+    recognitionLanguages?: string[]
+    usesLanguageCorrection?: boolean
+    minimumTextHeight?: number
+  }): Promise<{ text: string; candidates: { content: string; confidence: number }[] }>
+}
+
 declare const HapticFeedback: {
   lightImpact(): void
   mediumImpact(): void
@@ -112,31 +107,6 @@ interface FetchResponse {
   data(): Promise<Data>
 }
 declare function fetch(url: string, options?: { timeout?: number }): Promise<FetchResponse>
-
-declare class AVCaptureDevice {
-  private constructor()
-  static default(mediaType: "video" | "audio"): AVCaptureDevice | null
-}
-declare class AVCaptureDeviceInput {
-  private input: unknown
-  constructor(device: AVCaptureDevice)
-}
-declare class AVCaptureMetadataOutput {
-  metadataObjectTypes: string[]
-  setMetadataObjectsListener(
-    listener: ((objects: { type: string; stringValue?: string | null }[]) => void) | null,
-  ): void
-}
-declare class AVCaptureSession {
-  configure(change: () => void): void
-  canAddInput(input: AVCaptureDeviceInput): boolean
-  addInput(input: AVCaptureDeviceInput): void
-  canAddOutput(output: AVCaptureMetadataOutput): boolean
-  addOutput(output: AVCaptureMetadataOutput): void
-  startRunning(): Promise<void>
-  stopRunning(): Promise<void>
-  dispose(): void
-}
 
 // ---------------------------------------------------------------- Modul "scripting"
 
@@ -311,12 +281,6 @@ declare module "scripting" {
     autofocus?: boolean
   }>
   export const ProgressView: View<{ title?: string }>
-  export const CaptureVideoPreviewView: View<{
-    session: AVCaptureSession
-    videoDevice?: AVCaptureDevice
-    videoGravity?: "resizeAspect" | "resizeAspectFill"
-  }>
-
   export function useState<T>(initial: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void]
   export function useEffect(effect: () => void | (() => void), dependencies: unknown[]): void
   export function useMemo<T>(create: () => T, dependencies: unknown[]): T
@@ -332,7 +296,6 @@ declare module "scripting" {
   }
   export const Script: {
     exit(result?: unknown): void
-    onHomeTabEvent(listener: (event: string) => void): () => void
   }
 }
 
