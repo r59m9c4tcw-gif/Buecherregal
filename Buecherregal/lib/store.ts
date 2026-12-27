@@ -1,6 +1,6 @@
 import { useEffect, useState } from "scripting"
 import * as storage from "./storage"
-import type { LibraryData } from "./storage"
+import type { LibraryData } from "./schema"
 import { coverPath, prepareDirectories, removeQuietly, storeCover } from "./covers"
 import { fold } from "./query"
 import type { Book, Tag } from "./types"
@@ -8,6 +8,7 @@ import type { Book, Tag } from "./types"
 /**
  * Hält alle Bücher im Speicher (das bleibt auch bei Tausenden klein) und
  * schreibt jede Änderung zuerst in die Datei, dann in die Oberfläche.
+ * Nicht mehr gebrauchte Cover räumt storage.ts auf, sobald auch kein früherer Stand sie braucht.
  */
 class Library {
   books: Book[] = []
@@ -33,6 +34,7 @@ class Library {
     try {
       await prepareDirectories()
       this.show(await storage.loadAll())
+      storage.keepTodaysState().catch(error => console.log(`Tagesstand: ${error}`))
     } catch (error) {
       this.error = String(error instanceof Error ? error.message : error)
       this.changed()
@@ -61,7 +63,6 @@ class Library {
 
   /** newCover: temporäre Bilddatei, null = Cover entfernen, undefined = unverändert. */
   async save(book: Book, newCover?: string | null): Promise<Book> {
-    const previous = this.book(book.id)
     const stored = newCover ? await storeCover(newCover) : null
     const saved: Book = {
       ...book,
@@ -79,17 +80,11 @@ class Library {
       if (stored) await removeQuietly(coverPath(stored))
       throw error
     }
-    if (previous?.cover && previous.cover !== saved.cover) {
-      await removeQuietly(coverPath(previous.cover))
-    }
     return saved
   }
 
   async remove(id: string): Promise<void> {
-    const book = this.book(id)
-    if (!book) return
     await this.commit(({ books, tags }) => ({ tags, books: books.filter(item => item.id !== id) }))
-    if (book.cover) await removeQuietly(coverPath(book.cover))
   }
 
   /** Findet einen Tag unabhängig von Groß- und Kleinschreibung. */
@@ -146,12 +141,7 @@ class Library {
 
   /** Für die Wiederherstellung einer Sicherung. */
   async replace(books: Book[], tags: Tag[]): Promise<void> {
-    const oldCovers = this.books.map(book => book.cover)
-    await storage.replaceAll({ books, tags })
-    this.show({ books, tags })
-    for (const cover of oldCovers) {
-      if (cover) await removeQuietly(coverPath(cover))
-    }
+    this.show(await storage.replaceAll({ books, tags }))
   }
 }
 

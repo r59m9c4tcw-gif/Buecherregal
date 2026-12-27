@@ -7,7 +7,9 @@ import { install, response, root, state } from "../mock/runtime.mjs"
 import * as backup from "../../Buecherregal/lib/backup"
 import { coverPath, coversDirectory, downloadCover, temporaryPath } from "../../Buecherregal/lib/covers"
 import { fileStamp, formatDay, fromDay, isDay, toDay } from "../../Buecherregal/lib/dates"
-import { loadAll } from "../../Buecherregal/lib/storage"
+import { SCHEMA_VERSION, readFile, writeFile } from "../../Buecherregal/lib/schema"
+import { earlierStates, keepTodaysState, loadAll } from "../../Buecherregal/lib/storage"
+import { APP_VERSION } from "../../Buecherregal/lib/version"
 import { findIsbn, normalizeIsbn, readIsbn } from "../../Buecherregal/lib/isbn"
 import { lookupIsbn, parseBlurb, parseDnb, parseGoogle, parseOpenLibrary } from "../../Buecherregal/lib/lookup"
 import { filterBooks, formatNumber, nextRating, reviewYear, reviewYears, withStatus } from "../../Buecherregal/lib/query"
@@ -233,7 +235,6 @@ test("Regal: speichern, Cover tauschen, Tags, löschen, neu laden", async () => 
 
   const changed = await library.save({ ...first, rating: 4 }, coverFile())
   assert.notEqual(changed.cover, first.cover)
-  assert.ok(!fs.existsSync(coverPath(first.cover)), "altes Cover ist weg")
   assert.equal((await library.save({ ...changed, notes: "x" })).cover, changed.cover, "Cover bleibt")
 
   await library.setTagMembers(krimi.id, new Set([second.id]))
@@ -247,13 +248,13 @@ test("Regal: speichern, Cover tauschen, Tags, löschen, neu laden", async () => 
   await library.remove(first.id)
   await library.load()
   assert.deepEqual(library.books.map(b => [b.title, b.tagIds]), [["Zwei", []]])
-  assert.equal(fs.readdirSync(coversDirectory()).length, 0)
 })
 
 test("Datei: Abbruch, Beschädigung, doppelt geöffnet", async () => {
   const folder = path.join(root, "group", "Buecherregal")
   const files = () => fs.readdirSync(folder).filter(f => /^buecher-/.test(f)).sort()
   const number = name => Number(name.slice(8, 16))
+  const inFormat = data => writeFile(data)
   const put = (n, content) => fs.writeFileSync(path.join(folder, `buecher-${String(n).padStart(8, "0")}.json`), content)
   const titles = async () => (await loadAll()).books.map(b => b.title).sort()
   assert.equal(files().length, 2, "aktueller Stand und eine Reserve")
@@ -278,7 +279,7 @@ test("Datei: Abbruch, Beschädigung, doppelt geöffnet", async () => {
 
   // Ein zweites Fenster hat inzwischen gespeichert: sein Buch bleibt erhalten.
   const elsewhere = await loadAll()
-  put(newest + 3, JSON.stringify({ version: 1, tags: elsewhere.tags, books: [...elsewhere.books, book({ title: "Vom anderen Fenster" })] }))
+  put(newest + 3, inFormat({ tags: elsewhere.tags, books: [...elsewhere.books, book({ title: "Vom anderen Fenster" })] }))
   await library.save(book({ title: "Vier" }))
   assert.deepEqual(await titles(), ["Drei", "Vier", "Vom anderen Fenster", "Zwei"])
 
@@ -307,6 +308,148 @@ test("Datei: Abbruch, Beschädigung, doppelt geöffnet", async () => {
   assert.equal(library.error, null)
   for (const b of library.books.filter(b => b.title !== "Zwei")) await library.remove(b.id)
   assert.deepEqual(await titles(), ["Zwei"])
+})
+
+// ---------------------------------------------------------------- Versionen
+
+const project = file => path.join(process.env.PROJEKT, file)
+const example = name => fs.readFileSync(project(`dev/test/daten/${name}.json`), "utf8")
+
+/** Alle Beispieldateien enthalten dieselben vier Bücher. */
+function checkExample({ books, tags }) {
+  const names = b => b.tagIds.map(id => tags.find(t => t.id === id).name).sort()
+  assert.deepEqual(tags.map(t => t.name).sort(), ["Krimi", "Noch leer", "Sommer in Italien"])
+  assert.deepEqual(books.map(b => b.title), ["Die Uhrmacherin von Triest", "Moos", "Später", "Gerade dabei"])
+  const { cover, tagIds, updatedAt, ...first } = books[0]
+  assert.match(cover, /^[0-9A-F-]{36}\.jpg$/)
+  assert.deepEqual(first, {
+    id: "buch-1", title: "Die Uhrmacherin von Triest", subtitle: "Roman", authors: "Elena Marchetti", isbn: "9783551551672",
+    publisher: "Birkenverlag", year: 2019, pages: 356, description: "Zeile 1\nZeile 2", status: "read", rating: 4.5,
+    startedAt: "2026-01-05", finishedAt: "2026-02-03", notes: "„Schön“ 🌻", createdAt: 1700000000000,
+  })
+  assert.deepEqual(books.map(names), [["Krimi", "Sommer in Italien"], ["Sommer in Italien"], [], []])
+  assert.deepEqual(books.map(b => [b.status, b.startedAt, b.finishedAt]), [["read", "2026-01-05", "2026-02-03"], ["read", null, "2015"], ["want", null, null], ["reading", "2026-03-01", null]])
+}
+
+for (let version = 1; version <= SCHEMA_VERSION; version++) {
+  for (const kind of ["daten", "sicherung"]) {
+    test(`Format ${version} (${kind}) bleibt für immer lesbar`, () => {
+      const { data, changed } = readFile(example(`v${version}-${kind}`))
+      checkExample(data)
+      assert.equal(changed, version < SCHEMA_VERSION)
+      assert.deepEqual(readFile(writeFile(data)), { data, changed: false }, "danach stabil")
+    })
+  }
+}
+
+test("Geänderte Felder brauchen eine neue Formatnummer", () => {
+  // Schlägt das fehl: SCHEMA_VERSION erhöhen und die Schritte in lib/schema.ts befolgen.
+  const saved = JSON.parse(example(`v${SCHEMA_VERSION}-daten`))
+  const now = JSON.parse(writeFile(readFile(example("v1-daten")).data))
+  assert.equal(now.version, SCHEMA_VERSION)
+  assert.deepEqual(Object.keys(now), Object.keys(saved))
+  assert.deepEqual(Object.keys(now.books[0]), Object.keys(saved.books[0]))
+  assert.deepEqual(Object.keys(now.tags[0]), Object.keys(saved.tags[0]))
+  assert.deepEqual(Object.keys(emptyBook("x", 1)).sort(), Object.keys(saved.books[0]).sort())
+})
+
+test("Versionsnummern passen zusammen", () => {
+  const { version } = JSON.parse(fs.readFileSync(project("Buecherregal/script.json"), "utf8"))
+  assert.equal(APP_VERSION, version)
+  assert.match(fs.readFileSync(project("CHANGELOG.md"), "utf8"), new RegExp(`^## ${version.replaceAll(".", "\\.")} `, "m"))
+})
+
+test("Fremde und beschädigte Angaben", () => {
+  const read = file => readFile(JSON.stringify(file))
+  for (const wrong of [[], null, 3, {}, { version: 2, books: [] }, { format: "anderes", version: 2, books: [] }, { format: "buecherregal", version: 0, books: [] }]) {
+    assert.throws(() => read(wrong), /keine Bücherregal-Datei/)
+  }
+  assert.throws(() => read({ format: "buecherregal", version: SCHEMA_VERSION + 1, books: [] }), /neueren Version/)
+  const { data: { books, tags }, changed } = read({
+    format: "buecherregal", version: 2,
+    tags: [{ id: "1", name: "X" }, { id: "2", name: " x " }, { id: "", name: "Y" }, null],
+    books: [
+      null, {}, { title: "  " }, { title: "", isbn: "9783551551672" },
+      { id: "a", title: "A", rating: 99, status: "quatsch", finishedAt: "gestern", cover: "../../geheim.jpg", pages: "12", tagIds: ["1", "2", "3"] },
+      { id: "a", title: "B" },
+    ],
+  })
+  assert.ok(changed)
+  assert.deepEqual(books.map(b => b.title), ["Ohne Titel", "A", "B"], "Buch mit ISBN bleibt auch ohne Titel")
+  assert.notEqual(books[1].id, books[2].id)
+  assert.deepEqual([books[1].rating, books[1].status, books[1].finishedAt, books[1].cover, books[1].pages], [5, "read", null, "geheim.jpg", null])
+  assert.deepEqual(tags, [{ id: "1", name: "X" }])
+  assert.deepEqual(books[1].tagIds, ["1"])
+})
+
+test("Update auf dem iPhone: Original ins Archiv, dann umstellen", async () => {
+  const folder = path.join(root, "group", "Buecherregal")
+  const keep = library.books, keepTags = library.tags
+  const files = () => fs.readdirSync(folder).filter(f => /^buecher-/.test(f)).sort()
+  const next = `buecher-${String(Number(files().at(-1).slice(8, 16)) + 1).padStart(8, "0")}.json`
+  fs.writeFileSync(path.join(folder, next), example("v1-daten"))
+
+  // Klappt das Archivieren nicht, wird auch nichts umgestellt.
+  const { rename } = FileManager
+  FileManager.rename = async () => { throw new Error("kein Platz") }
+  await library.load()
+  assert.match(library.error, /kein Platz/)
+  assert.equal(fs.readFileSync(path.join(folder, next), "utf8"), example("v1-daten"))
+  FileManager.rename = rename
+
+  await library.load()
+  assert.equal(library.error, null)
+  checkExample(library)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(folder, files().at(-1)), "utf8")).version, SCHEMA_VERSION)
+  const before = (await earlierStates()).filter(s => s.beforeUpdate)
+  assert.equal(before.length, 1)
+  assert.equal(fs.readFileSync(path.join(folder, "Archiv", before[0].name), "utf8"), example("v1-daten"), "unverändertes Original")
+  await library.load()
+  assert.equal((await earlierStates()).filter(s => s.beforeUpdate).length, 1, "nur einmal")
+  await library.replace(keep, keepTags)
+})
+
+test("Tagesstände: zurückholen samt Cover, aufräumen", async () => {
+  const realNow = Date.now
+  const base = new Date(2027, 0, 1, 9).getTime()
+  const day = n => { Date.now = () => base + n * 86400000 }
+  const days = async () => (await earlierStates()).filter(s => !s.beforeUpdate).map(s => s.day)
+  try {
+    day(0)
+    const treasure = await library.save(book({ title: "Schatz" }), coverFile(333, 500))
+    day(1)
+    await keepTodaysState()
+    await library.remove(treasure.id) // aus Versehen
+    await keepTodaysState()
+    assert.equal((await days())[0], "2027-01-02")
+    day(2)
+    await keepTodaysState()
+    assert.ok(fs.existsSync(coverPath(treasure.cover)), "Cover bleibt, solange ein Stand es braucht")
+    const count = (await days()).length
+    day(3)
+    await keepTodaysState()
+    assert.equal((await days()).length, count, "ohne Änderung kein neuer Stand")
+
+    const [state] = (await earlierStates()).filter(s => s.day === "2027-01-02")
+    const snapshot = await backup.readEarlier(state.name)
+    await backup.restore(snapshot)
+    await backup.discardSnapshot(snapshot)
+    const back = library.books.find(b => b.title === "Schatz")
+    assert.equal(UIImage.fromFile(coverPath(back.cover)).width, 333)
+
+    await library.remove(back.id)
+    for (let n = 4; n < 24; n++) {
+      day(n)
+      await library.save({ ...library.books[0], notes: `Tag ${n}` })
+      await keepTodaysState()
+    }
+    assert.equal((await days()).length, 14)
+    const used = library.books.filter(b => b.cover).length
+    assert.equal(fs.readdirSync(coversDirectory()).length, used, "verwaiste Cover sind weg")
+  } finally {
+    Date.now = realNow
+    fs.rmSync(iCloudFolder(), { recursive: true, force: true }) // Sicherungen aus der simulierten Zukunft
+  }
 })
 
 const iCloudFolder = () => path.join(root, "icloud", "Bücherregal Sicherungen")
@@ -340,7 +483,6 @@ test("Sicherung: hin und zurück ist verlustfrei", async () => {
   await library.load()
   assert.deepEqual(view(), before, "auch nach dem Neuladen")
   assert.deepEqual(library.tags.map(t => t.name), ["Leere Liste", "Lieblinge", "Öle"])
-  assert.equal(fs.readdirSync(coversDirectory()).length, 1, "keine verwaisten Cover")
 
   const backups = await backup.listBackups()
   assert.equal(backups.length, 2, "der ersetzte Stand wurde vorher gesichert")
@@ -364,20 +506,6 @@ test("Wiederherstellen: kaputte Dateien ändern nichts", async () => {
   const count = library.books.length
   const bad = path.join(iCloudFolder(), "Urlaub.zip")
   await assert.rejects(backup.readBackup(bad))
-  assert.throws(() => backup.parseSnapshot({ format: "anderes", books: [] }), /keine Bücherregal-Sicherung/)
-  assert.throws(() => backup.parseSnapshot({ format: "buecherregal", version: 99, books: [] }), /neueren Version/)
-  const { books, tags } = backup.parseSnapshot({
-    format: "buecherregal", version: 1,
-    books: [
-      null, {}, { title: "  " },
-      { id: "a", title: "A", rating: 99, status: "quatsch", finishedAt: "gestern", cover: "../../geheim.jpg", pages: "12", tags: ["X", "x", 3] },
-      { id: "a", title: "B" },
-    ],
-  })
-  assert.deepEqual(books.map(b => b.title), ["A", "B"])
-  assert.notEqual(books[0].id, books[1].id)
-  assert.deepEqual([books[0].rating, books[0].status, books[0].finishedAt, books[0].coverName, books[0].pages], [5, "read", null, "geheim.jpg", null])
-  assert.deepEqual([tags.length, books[0].tagIds.length], [1, 1])
   await library.load()
   assert.equal(library.books.length, count)
 })

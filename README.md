@@ -25,7 +25,12 @@ Eine kleine, warme App für deine gelesenen Bücher. Sie läuft auf dem iPhone i
 
 Eine JSON-Datei mit allen Büchern und die Cover liegen im privaten Ordner von Scripting auf dem iPhone, getrennt vom Skript. Ein Update des Skripts lässt sie also in Ruhe. Löschst du die App Scripting, sind sie weg. **Schalte deshalb die Sicherung in iCloud ein.**
 
-Eine Sicherung ist eine ZIP-Datei mit `buecher.json` und dem Ordner `Cover`.
+So sind sie geschützt:
+
+- **Beim Speichern:** Jede Änderung schreibt eine neue Datei. Der vorherige Stand bleibt liegen, bis die neue fertig ist.
+- **Bei Versehen:** Unter „Sicherung“ stehen frühere Stände der letzten 14 Tage mit Änderungen, samt Cover.
+- **Bei Updates:** Vor jeder Umstellung des Datenformats wird eine Kopie abgelegt. Neue Versionen lesen alle älteren Formate.
+- **Bei Verlust des iPhones:** Dafür ist die Sicherung in iCloud da. Sie ist eine ZIP-Datei mit `buecher.json` und dem Ordner `Cover`.
 
 Ins Internet geht nur die ISBN, und zwar an die Deutsche Nationalbibliothek, Open Library und Google Books.
 
@@ -48,4 +53,8 @@ npm run vorschau
 Die Vorschau liegt danach in `dev/preview/out/index.html`. Sie bildet iOS nur grob nach.
 `dev/types/scripting.d.ts` enthält nur Funktionen, die ohne Scripting Pro gehen. Steht dort etwas nicht, erst in der Doku nachsehen, ob es Pro ist.
 
-Damit ein iPhone das Update bekommt, muss die `version` in `Buecherregal/script.json` steigen.
+## Versionen
+
+Was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md). Die Version auf deinem iPhone siehst du unten auf der Seite „Sicherung“. `main` ist immer die aktuelle Version. Jede Version hat außerdem eine Markierung, zum Beispiel `v1.2.0`.
+
+Bitte nicht auf eine ältere Version zurückgehen, wenn sich das Datenformat geändert hat: Die alte Version öffnet die neueren Daten nicht. Sie meldet das und verändert nichts.

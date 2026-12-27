@@ -13,4 +13,5 @@ await build({
   alias: { scripting: path.join(here, "../mock/scripting_node.mjs") },
   logLevel: "warning",
 })
+process.env.PROJEKT = path.join(here, "../..")
 await import(outfile)

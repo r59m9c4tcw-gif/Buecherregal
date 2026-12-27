@@ -3,12 +3,16 @@ import {
 } from "scripting"
 import {
   backupToICloud, discardSnapshot, exportToFiles, isAutomatic, isICloudAvailable, lastBackup, listBackups,
-  pruneBackups, readBackup, restore, setAutomatic,
+  pruneBackups, readBackup, readEarlier, restore, setAutomatic,
 } from "../lib/backup"
 import type { BackupFile } from "../lib/backup"
 import { formatDay, toDay } from "../lib/dates"
 import { countBooks } from "../lib/query"
+import { SCHEMA_VERSION } from "../lib/schema"
+import { earlierStates } from "../lib/storage"
+import type { EarlierState } from "../lib/storage"
 import { useLibrary } from "../lib/store"
+import { APP_VERSION } from "../lib/version"
 import { Card, LinkButton, PrimaryButton, attempt, pageStyle } from "./parts"
 import { C } from "./theme"
 
@@ -18,11 +22,13 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const [message, setMessage] = useState<string | null>(null)
   const [automatic, setAutomaticState] = useState(isAutomatic)
   const [backups, setBackups] = useState<BackupFile[]>([])
+  const [earlier, setEarlier] = useState<EarlierState[]>([])
   const iCloud = isICloudAvailable()
   const last = lastBackup()
 
   const refresh = async () => {
     try {
+      setEarlier(await earlierStates())
       setBackups(await listBackups())
     } catch (error) {
       console.log(`Sicherungen auflisten: ${error}`)
@@ -49,12 +55,12 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const saveFile = () => run("Wird vorbereitet …", async () =>
     (await exportToFiles()) ? "Sicherung gespeichert." : null)
 
-  const restoreFrom = (path: string) => run("Sicherung wird geprüft …", async () => {
-    const snapshot = await readBackup(path)
+  const restoreFrom = (read: () => ReturnType<typeof readBackup>) => run("Wird geprüft …", async () => {
+    const snapshot = await read()
     try {
       const confirmed = await Dialog.confirm({
-        title: "Sicherung wiederherstellen?",
-        message: `Sie enthält ${countBooks(snapshot.books.length)}. ` + (books.length
+        title: "Diesen Stand wiederherstellen?",
+        message: `Er enthält ${countBooks(snapshot.books.length)}. ` + (books.length
           ? `Dein jetziges Regal (${countBooks(books.length)}) wird ersetzt und vorher noch einmal gesichert.`
           : ""),
         cancelLabel: "Abbrechen",
@@ -71,7 +77,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   const restoreFromFile = async () => {
     const [path] = (await DocumentPicker.pickFiles({ types: ["public.zip-archive"] })) ?? []
-    if (path) await restoreFrom(path)
+    if (path) await restoreFrom(() => readBackup(path))
   }
 
   return <NavigationStack tint={C.accent}>
@@ -125,7 +131,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
               key={item.name}
               title={item.label}
               systemImage="clock.arrow.circlepath"
-              action={() => restoreFrom(item.path)}
+              action={() => restoreFrom(() => readBackup(item.path))}
               disabled={busy !== null}
             />)}
           {backups.length
@@ -133,6 +139,22 @@ export function Settings({ onClose }: { onClose: () => void }) {
             : <Text foregroundStyle={C.quiet}>In iCloud liegt noch keine Sicherung.</Text>}
           <LinkButton title="Aus einer Datei" systemImage="folder" action={restoreFromFile} disabled={busy !== null} />
         </Card>
+
+        {earlier.length
+          ? <Card title="Frühere Stände">
+            <Text foregroundStyle={C.quiet}>
+              Falls mal etwas schiefgeht: Dein iPhone merkt sich die letzten 14 Tage, an denen sich etwas geändert hat. Jeder Stand ist vom Beginn des Tages.
+            </Text>
+            {earlier.map(state =>
+              <LinkButton
+                key={state.name}
+                title={formatDay(state.day) + (state.beforeUpdate ? " (vor einem Update)" : "")}
+                systemImage="clock.arrow.circlepath"
+                action={() => restoreFrom(() => readEarlier(state.name))}
+                disabled={busy !== null}
+              />)}
+          </Card>
+          : null}
 
         <Card title="Als Datei speichern">
           <Text foregroundStyle={C.quiet}>
@@ -145,6 +167,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
             disabled={busy !== null || !books.length}
           />
         </Card>
+
+        <Text font="caption" foregroundStyle={C.quiet}>{`Version ${APP_VERSION} · Datenformat ${SCHEMA_VERSION}`}</Text>
       </VStack>
     </ScrollView>
   </NavigationStack>

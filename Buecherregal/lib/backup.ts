@@ -1,17 +1,17 @@
 import { Path } from "scripting"
 import { coverPath, removeQuietly, storeCover, temporaryPath } from "./covers"
-import { fileStamp, isDay, isYear } from "./dates"
-import { fold } from "./query"
+import { fileStamp } from "./dates"
+import { readFile, writeFile } from "./schema"
+import type { LibraryData } from "./schema"
+import { readEarlierState } from "./storage"
 import { library } from "./store"
-import type { Book, BookStatus, Tag } from "./types"
+import type { Book } from "./types"
 
 /**
  * Eine Sicherung ist eine ZIP-Datei mit "buecher.json" und dem Ordner "Cover".
- * Das Format ist absichtlich einfach, damit die Daten auch ohne diese App lesbar sind.
+ * Das Format der JSON-Datei beschreibt schema.ts. Es ist dasselbe wie auf dem iPhone.
  */
 
-const FORMAT = "buecherregal"
-const FORMAT_VERSION = 1
 const JSON_NAME = "buecher.json"
 const COVERS_NAME = "Cover"
 const FOLDER_NAME = "Bücherregal Sicherungen"
@@ -37,35 +37,21 @@ const iCloudFolder = () => Path.join(FileManager.iCloudDocumentsDirectory, FOLDE
 
 const newName = () => `Buecherregal ${fileStamp(Date.now())}.zip`
 
-type StoredBook = Omit<Book, "tagIds"> & { tags: string[] }
-
 /** Packt alles in eine temporäre ZIP-Datei. Der Aufrufer räumt sie weg. */
 async function writeArchive(): Promise<string> {
   const { books, tags } = library
   const folder = temporaryPath("")
   const archive = temporaryPath(".zip")
-  const tagNames = new Map(tags.map(tag => [tag.id, tag.name]))
   try {
     await FileManager.createDirectory(Path.join(folder, COVERS_NAME), true)
-    const stored: StoredBook[] = []
-    for (const { tagIds, ...book } of books) {
-      let cover = book.cover
-      if (cover) {
-        if (await FileManager.exists(coverPath(cover))) {
-          await FileManager.copyFile(coverPath(cover), Path.join(folder, COVERS_NAME, cover))
-        } else {
-          cover = null
-        }
-      }
-      stored.push({ ...book, cover, tags: tagIds.flatMap(id => tagNames.get(id) ?? []) })
+    const covers = await existingCovers(books)
+    for (const cover of covers) {
+      await FileManager.copyFile(coverPath(cover), Path.join(folder, COVERS_NAME, cover))
     }
-    await FileManager.writeAsString(Path.join(folder, JSON_NAME), JSON.stringify({
-      format: FORMAT,
-      version: FORMAT_VERSION,
-      exportedAt: new Date().toISOString(),
-      tags: tags.map(tag => tag.name),
-      books: stored,
-    }, null, 2))
+    await FileManager.writeAsString(Path.join(folder, JSON_NAME), writeFile({
+      tags,
+      books: books.map(book => ({ ...book, cover: covers.has(book.cover ?? "") ? book.cover : null })),
+    }))
     await FileManager.zip(folder, archive)
     return archive
   } catch (error) {
@@ -148,76 +134,11 @@ export async function listBackups(): Promise<BackupFile[]> {
 
 // ---------------------------------------------------------------- Wiederherstellen
 
-type Snapshot = {
-  folder: string
-  books: Book[]
-  tags: Tag[]
-  /** Buch-ID → Pfad der Coverdatei in der entpackten Sicherung */
+type Snapshot = LibraryData & {
+  /** Temporärer Ordner einer entpackten Sicherung */
+  folder: string | null
+  /** Buch-ID → Pfad der Coverdatei */
   covers: Map<string, string>
-}
-
-const text = (value: unknown) => (typeof value === "string" ? value : "")
-const wholeNumber = (value: unknown) =>
-  typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null
-
-/** Prüft jedes Feld einzeln, damit eine beschädigte Datei nichts kaputt macht. */
-export function parseSnapshot(json: unknown): {
-  books: (Book & { coverName: string | null })[]
-  tags: Tag[]
-} {
-  const root = json as { format?: unknown; version?: unknown; books?: unknown; tags?: unknown }
-  if (!root || root.format !== FORMAT || !Array.isArray(root.books)) {
-    throw new Error("Das ist keine Bücherregal-Sicherung.")
-  }
-  if (typeof root.version !== "number" || root.version > FORMAT_VERSION) {
-    throw new Error("Die Sicherung stammt aus einer neueren Version. Bitte aktualisiere das Skript.")
-  }
-
-  const tags = new Map<string, Tag>()
-  const tagFor = (name: string): string | null => {
-    const clean = name.trim()
-    if (!clean) return null
-    const key = fold(clean)
-    let tag = tags.get(key)
-    if (!tag) tags.set(key, tag = { id: UUID.string(), name: clean })
-    return tag.id
-  }
-  if (Array.isArray(root.tags)) root.tags.forEach(name => tagFor(text(name)))
-
-  const now = Date.now()
-  const seen = new Set<string>()
-  const books = root.books.flatMap((raw: any) => {
-    const title = text(raw?.title).trim()
-    if (!title) return []
-    let id = text(raw.id) || UUID.string()
-    if (seen.has(id)) id = UUID.string()
-    seen.add(id)
-    const status: BookStatus = ["read", "reading", "want"].includes(raw.status) ? raw.status : "read"
-    const rating = typeof raw.rating === "number" ? Math.round(raw.rating * 2) / 2 : 0
-    const names: unknown[] = Array.isArray(raw.tags) ? raw.tags : []
-    return [{
-      id,
-      title,
-      subtitle: text(raw.subtitle),
-      authors: text(raw.authors),
-      isbn: text(raw.isbn),
-      publisher: text(raw.publisher),
-      year: wholeNumber(raw.year),
-      pages: wholeNumber(raw.pages),
-      description: text(raw.description),
-      cover: null,
-      coverName: text(raw.cover) ? Path.basename(text(raw.cover)) : null,
-      status,
-      rating: Math.min(5, Math.max(0, rating)),
-      startedAt: isDay(raw.startedAt) ? raw.startedAt : null,
-      finishedAt: isDay(raw.finishedAt) || isYear(raw.finishedAt) ? raw.finishedAt : null,
-      notes: text(raw.notes),
-      tagIds: [...new Set(names.map(name => tagFor(text(name))).filter((id): id is string => !!id))],
-      createdAt: wholeNumber(raw.createdAt) ?? now,
-      updatedAt: wholeNumber(raw.updatedAt) ?? now,
-    }]
-  })
-  return { books, tags: [...tags.values()] }
 }
 
 /** Entpackt und prüft eine Sicherung, ohne schon etwas zu ändern. */
@@ -232,20 +153,33 @@ export async function readBackup(path: string): Promise<Snapshot> {
     await FileManager.createDirectory(folder, true)
     await FileManager.unzip(path, folder)
     const root = await findRoot(folder)
-    const json = JSON.parse(await FileManager.readAsString(Path.join(root, JSON_NAME)))
-    const { books, tags } = parseSnapshot(json)
-    const covers = new Map<string, string>()
-    for (const book of books) {
-      if (!book.coverName) continue
-      const cover = Path.join(root, COVERS_NAME, book.coverName)
-      if (await FileManager.exists(cover)) covers.set(book.id, cover)
-    }
-    return { folder, tags, covers, books: books.map(({ coverName, ...book }) => book) }
+    const { data } = readFile(await FileManager.readAsString(Path.join(root, JSON_NAME)))
+    const covers = await coverFiles(data.books, cover => Path.join(root, COVERS_NAME, cover))
+    return { ...data, folder, covers }
   } catch (error) {
     await removeQuietly(folder)
     if (error instanceof SyntaxError) throw new Error("Die Sicherung ist beschädigt.")
     throw error
   }
+}
+
+/** Ein früherer Stand vom iPhone. Seine Cover liegen noch im normalen Ordner. */
+export async function readEarlier(name: string): Promise<Snapshot> {
+  const data = await readEarlierState(name)
+  return { ...data, folder: null, covers: await coverFiles(data.books, coverPath) }
+}
+
+async function coverFiles(books: Book[], pathFor: (cover: string) => string): Promise<Map<string, string>> {
+  const covers = new Map<string, string>()
+  for (const { id, cover } of books) {
+    if (cover && await FileManager.exists(pathFor(cover))) covers.set(id, pathFor(cover))
+  }
+  return covers
+}
+
+async function existingCovers(books: Book[]): Promise<Set<string>> {
+  const paths = await coverFiles(books, coverPath)
+  return new Set([...paths.values()].map(path => Path.basename(path)))
 }
 
 /** Je nach ZIP-Programm liegt der Inhalt direkt oder in einem Unterordner. */
@@ -258,7 +192,9 @@ async function findRoot(folder: string): Promise<string> {
   throw new Error("Das ist keine Bücherregal-Sicherung.")
 }
 
-export const discardSnapshot = (snapshot: Snapshot) => removeQuietly(snapshot.folder)
+export async function discardSnapshot({ folder }: Snapshot): Promise<void> {
+  if (folder) await removeQuietly(folder)
+}
 
 /**
  * Ersetzt den Bestand durch die Sicherung. Vorher wird der jetzige Stand
