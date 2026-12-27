@@ -13,7 +13,8 @@ type Source = "dnb" | "openLibrary" | "google"
 export type LookupResult =
   | { kind: "found"; info: BookInfo }
   | { kind: "notFound" }
-  | { kind: "offline" }
+  /** Offline, oder eine wichtige Quelle hat nicht geantwortet: Es kann das Buch trotzdem geben. */
+  | { kind: "unreachable" }
 
 const EMPTY: BookInfo = {
   title: "",
@@ -27,6 +28,7 @@ const EMPTY: BookInfo = {
 }
 
 const TIMEOUT_SECONDS = 12
+const BLURB_URL = /^https:\/\/services\.dnb\.de\/plus\/idn\/\w+\/blurb\/?$/
 
 const firstYear = (text: unknown): number | null => {
   const match = /(1[4-9]|20)\d{2}/.exec(String(text ?? ""))
@@ -81,7 +83,7 @@ function naturalName(name: string): string {
   return first && !rest.length ? `${first} ${last}` : name
 }
 
-export function parseDnb(xml: string, isbn: string): BookInfo | null {
+export function parseDnb(xml: string, isbn: string): (BookInfo & { blurbUrl: string | null }) | null {
   const records = [...xml.matchAll(/<(?:\w+:)?record\b[^>]*type="Bibliographic"[^>]*>([\s\S]*?)<\/(?:\w+:)?record>/g)]
     .map(([, body]) => parseMarcRecord(body))
   if (!records.length) return null
@@ -122,12 +124,26 @@ export function parseDnb(xml: string, isbn: string): BookInfo | null {
   return {
     ...EMPTY,
     title,
-    subtitle: get("245", "b").replace(/\s*\/\s*$/, ""),
+    // Verlage hängen hinter "|" gern Werbung an: "Roman | Der große Bestseller"
+    subtitle: get("245", "b").split(" | ")[0].replace(/\s*\/\s*$/, ""),
     authors: [...new Set((authors.length ? authors : people.slice(0, 1)).map(p => p.name))].join(", "),
     publisher: get("264", "b") || get("260", "b"),
     year: firstYear(get("264", "c") || get("260", "c")),
     pages: positive(/(\d+)\s*(?:S\.|Seiten)/.exec(get("300", "a"))?.[1]),
+    blurbUrl: fields
+      .filter(field => field.tag === "856")
+      .flatMap(field => field.subfields)
+      .find(s => s.code === "u" && BLURB_URL.test(s.value))?.value ?? null,
   }
+}
+
+/** Klappentext: eine kleine HTML-Seite, von der nur der Text gebraucht wird. */
+export function parseBlurb(html: string): string {
+  const body = html.split(/Quelle\/Source:/)[0].replace(/<head[\s\S]*?<\/head>/i, "")
+  return decodeXml(body.replace(/\s+/g, " ").replace(/<br\s*\/?>|<\/p>/gi, "\n").replace(/<[^>]*>/g, ""))
+    .replace(/&nbsp;/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
 }
 
 // ---------------------------------------------------------------- Open Library
@@ -207,10 +223,33 @@ async function request(source: Source, isbn: string): Promise<BookInfo | null> {
     google: `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=1`,
   }
   const response = await fetch(urls[source], { timeout: TIMEOUT_SECONDS })
-  if (!response.ok) throw new Error(`${source}: HTTP ${response.status}`)
-  if (source === "dnb") return parseDnb(await response.text(), isbn)
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  if (source === "dnb") {
+    const info = parseDnb(await response.text(), isbn)
+    return info?.blurbUrl ? { ...info, description: await loadBlurb(info.blurbUrl) } : info
+  }
   const json = await response.json()
   return source === "google" ? parseGoogle(json) : parseOpenLibrary(json, isbn)
+}
+
+async function loadBlurb(url: string): Promise<string> {
+  try {
+    const response = await fetch(url, { timeout: TIMEOUT_SECONDS })
+    return response.ok ? parseBlurb(await response.text()) : ""
+  } catch {
+    return ""
+  }
+}
+
+/** Die Dienste haken manchmal kurz. Ein schneller Fehler bekommt deshalb eine zweite Chance. */
+async function requestWithRetry(source: Source, isbn: string): Promise<BookInfo | null> {
+  const start = Date.now()
+  try {
+    return await request(source, isbn)
+  } catch (error) {
+    if (source === "google" || Date.now() - start > 5000) throw error
+    return request(source, isbn)
+  }
 }
 
 export async function lookupIsbn(isbn: string): Promise<LookupResult> {
@@ -218,19 +257,19 @@ export async function lookupIsbn(isbn: string): Promise<LookupResult> {
     ? ["dnb", "openLibrary", "google"]
     : ["openLibrary", "google", "dnb"]
 
-  let answered = 0
+  let failed = false
   const results = await Promise.all(order.map(async source => {
     try {
-      const info = await request(source, isbn)
-      answered++
-      return info
+      return await requestWithRetry(source, isbn)
     } catch (error) {
       console.log(`Buchsuche ${source}: ${error}`)
+      // Das Tageslimit von Google ist oft erschöpft, das sagt nichts über das Buch.
+      if (source !== "google") failed = true
       return null
     }
   }))
 
   const infos = results.filter((info): info is BookInfo => info !== null)
   if (infos.length) return { kind: "found", info: mergeInfo(infos, coverUrlsFor(isbn)) }
-  return { kind: answered ? "notFound" : "offline" }
+  return { kind: failed ? "unreachable" : "notFound" }
 }

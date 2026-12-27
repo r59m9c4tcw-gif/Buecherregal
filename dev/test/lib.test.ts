@@ -9,7 +9,7 @@ import { coverPath, coversDirectory, downloadCover, temporaryPath } from "../../
 import { fileStamp, formatDay, fromDay, isDay, toDay } from "../../Buecherregal/lib/dates"
 import { loadAll } from "../../Buecherregal/lib/database"
 import { normalizeIsbn } from "../../Buecherregal/lib/isbn"
-import { lookupIsbn, parseDnb, parseGoogle, parseOpenLibrary } from "../../Buecherregal/lib/lookup"
+import { lookupIsbn, parseBlurb, parseDnb, parseGoogle, parseOpenLibrary } from "../../Buecherregal/lib/lookup"
 import { filterBooks, formatNumber, nextRating, reviewYear, reviewYears, withStatus } from "../../Buecherregal/lib/query"
 import { library } from "../../Buecherregal/lib/store"
 import { emptyBook } from "../../Buecherregal/lib/types"
@@ -124,7 +124,7 @@ const DNB = (fields, isbn = "9783551551672") => `<?xml version="1.0"?><searchRet
 test("DNB: MARC21 lesen", () => {
   const info = parseDnb(DNB(`
 <datafield tag="100" ind1="1" ind2=" "><subfield code="a">Zeh, Juli</subfield><subfield code="4">aut</subfield></datafield>
-<datafield tag="245" ind1="1" ind2="0"><subfield code="a">\u0098Die\u009c Stille &amp; das Meer</subfield><subfield code="b">Roman</subfield></datafield>
+<datafield tag="245" ind1="1" ind2="0"><subfield code="a">\u0098Die\u009c Stille &amp; das Meer</subfield><subfield code="b">Roman | Der Bestseller</subfield></datafield>
 <datafield tag="264" ind1=" " ind2="1"><subfield code="a">Berlin</subfield><subfield code="b">Verlag X</subfield><subfield code="c">[2019]</subfield></datafield>
 <datafield tag="300" ind1=" " ind2=" "><subfield code="a">334 Seiten</subfield><subfield code="c">20 cm</subfield></datafield>
 <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Muster, Ute</subfield><subfield code="4">trl</subfield></datafield>
@@ -138,6 +138,13 @@ test("DNB: MARC21 lesen", () => {
   assert.equal(parseDnb("<searchRetrieveResponse><numberOfRecords>0</numberOfRecords></searchRetrieveResponse>", "x"), null)
 })
 
+test("Klappentext: HTML wird zu lesbarem Text", () => {
+  assert.equal(
+    parseBlurb('<html><head><title>x</title></head><body><div><p>Eins &amp;\n zwei.</p><br/><p>Drei<br />Vier</p><br/>Quelle/Source: <a href="x">b</a></div></body></html>'),
+    "Eins & zwei.\n\nDrei\nVier",
+  )
+})
+
 test("Open Library und Google", () => {
   const ol = parseOpenLibrary({ "ISBN:1": { title: "T", authors: [{ name: "A" }, { name: "B" }], publishers: [{ name: "P" }], publish_date: "May 1998", number_of_pages: 12, cover: { large: "https://x/l.jpg" } } }, "1")
   assert.deepEqual([ol.authors, ol.publisher, ol.year, ol.pages, ol.coverUrls[0]], ["A, B", "P", 1998, 12, "https://x/l.jpg"])
@@ -148,9 +155,19 @@ test("Open Library und Google", () => {
   assert.equal(parseGoogle({ totalItems: 0 }), null)
 })
 
-test("Suche: offline, nichts gefunden, eine Quelle fällt aus", async () => {
+test("Suche: nicht erreichbar, nichts gefunden, eine Quelle fällt aus", async () => {
   state.fetch = async () => { throw new Error("offline") }
-  assert.equal((await lookupIsbn("9783551551672")).kind, "offline")
+  assert.equal((await lookupIsbn("9783551551672")).kind, "unreachable")
+  state.fetch = async url => (url.includes("dnb") ? response("", false) : response("{}"))
+  assert.equal((await lookupIsbn("9783551551672")).kind, "unreachable", "DNB fehlt, also nicht „nichts gefunden“")
+  let tries = 0
+  state.fetch = async url => {
+    if (url.includes("/blurb/")) return response("<p>Text</p>")
+    if (url.includes("dnb")) return ++tries === 1 ? response("", false) : response(DNB(`<datafield tag="245"><subfield code="a">Da</subfield></datafield><datafield tag="856"><subfield code="u">https://services.dnb.de/plus/idn/1/blurb/</subfield></datafield>`))
+    return response("{}")
+  }
+  const second = await lookupIsbn("9783551551672")
+  assert.deepEqual([second.info.title, second.info.description], ["Da", "Text"], "zweiter Versuch, mit Klappentext")
   state.fetch = async url => response(url.includes("dnb") ? "<x/>" : "{}")
   assert.equal((await lookupIsbn("9783551551672")).kind, "notFound")
   state.fetch = async url => {

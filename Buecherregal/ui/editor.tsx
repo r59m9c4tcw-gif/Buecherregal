@@ -82,7 +82,9 @@ export function BookEditor({ title, book, cover, notice, onCancel, onSave }: {
 
   const fillGaps = () => run("Buchdaten werden geladen …", async () => {
     const result = await lookupIsbn(isbn!)
-    if (result.kind === "offline") throw new Error("Keine Verbindung. Versuch es später noch einmal.")
+    if (result.kind === "unreachable") {
+      throw new Error("Die Buchsuche ist gerade nicht erreichbar. Versuch es später noch einmal.")
+    }
     if (result.kind === "notFound") throw new Error("Zu dieser ISBN wurde nichts gefunden.")
     const { info } = result
     const current = latest.current

@@ -65,7 +65,7 @@ export function AddFlow({ start, tagIds = [], onClose }: {
       notice = "Zu dieser ISBN wurde nichts gefunden. Trag die Angaben einfach selbst ein."
       cover = await downloadCover(coverUrlsFor(isbn))
     } else {
-      notice = "Keine Verbindung. Trag das Nötigste ein. Die Angaben zur ISBN kannst du später beim Bearbeiten nachladen."
+      notice = "Die Buchsuche ist gerade nicht erreichbar. Trag das Nötigste ein. Die Angaben zur ISBN kannst du später beim Bearbeiten nachladen."
     }
     if (!closed.current) setStep({ name: "edit", book, cover, notice })
   }
